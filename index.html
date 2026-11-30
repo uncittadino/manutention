@@ -59,7 +59,7 @@
       text-transform: uppercase;
     }
     .container {
-      max-width: 1050px;
+      max-width: 1080px;
       margin: 0 auto;
       padding: 18px;
     }
@@ -106,7 +106,7 @@
     }
     .grid-2 {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
       gap: 14px;
     }
     .stats {
@@ -176,7 +176,7 @@
     </div>
     <div id="userControls" class="row-flex" style="display:none;">
       <span id="currentUserLabel" class="muted"></span>
-      <button class="secondary" onclick="logout()">Esci</button>
+      <button type="button" class="secondary" onclick="logout()">Esci</button>
     </div>
   </header>
 
@@ -201,10 +201,12 @@
         <div class="row-flex" style="justify-content:space-between;">
           <div>
             <h2>Finestra Operativa: Ultima mezz'ora del turno</h2>
-            <p class="muted" style="margin:0;">Avviso promemoria ore 12:00 · Esecuzione guidata con tracciabilità e skip in caso di assenza.</p>
+            <p class="muted" style="margin:0;">Avviso promemoria ore 12:00 · Turnazione automatica a rotazione · Skip in caso di assenza.</p>
           </div>
           <div class="row-flex">
-            <button type="button" class="secondary" onclick="refreshAll()">Aggiorna dati</button>
+            <label class="muted" style="margin:0;">Data riferimento:</label>
+            <input type="date" id="targetDateInput" style="width:auto; margin:0;" onchange="refreshAll()" />
+            <button type="button" class="secondary" onclick="refreshAll()">Aggiorna</button>
           </div>
         </div>
       </div>
@@ -215,13 +217,12 @@
 
         <div class="grid-2">
           <div class="card">
-            <h3>Assegnazioni / Turnazione Giornaliera</h3>
-            <p class="muted">Assegna o ruota l'operatore incaricato sul macchinario (con supporto skip automatico al prossimo).</p>
-            <select id="assignMachinerySelect"></select>
-            <select id="assignOperatorSelect"></select>
+            <h3>Motore Automatico di Turnazione</h3>
+            <p class="muted">Parte dal Lunedì impostato, assegna i macchinari in base ai giorni di intervallo di ciascuna macchina e fa avanzare a rotazione gli operai.</p>
+            <label class="muted">Lunedì di partenza ciclo</label>
+            <input type="date" id="cycleStartDateInput" onchange="saveCycleStartDate()" />
             <div class="row-flex">
-              <button type="button" onclick="createAssignment()">Assegna oggi</button>
-              <button type="button" class="secondary" onclick="rotateAssignment()">Ruota prossimo operaio</button>
+              <button type="button" onclick="syncAutomaticSchedule()">Genera / Aggiorna turnazione automatica</button>
             </div>
             <div id="assignmentsList" style="margin-top:12px;"></div>
           </div>
@@ -233,15 +234,15 @@
         </div>
       </div>
 
-      <!-- SEZIONE OPERAIO: LE MIE MANUTENZIONI DI OGGI -->
+      <!-- SEZIONE OPERAIO: LE MIE MANUTENZIONI -->
       <div id="myAssignmentsBox" class="card">
-        <h3>Le mie manutenzioni assegnate oggi</h3>
+        <h3>Le mie manutenzioni assegnate</h3>
         <div id="myAssignmentsList"><p class="muted">Caricamento assegnazioni...</p></div>
       </div>
 
       <!-- LISTA MACCHINARI -->
       <div class="card">
-        <h2>Macchinari</h2>
+        <h2>Macchinari e Frequenza Manutenzione</h2>
         <div id="machineryList" class="grid-2"></div>
       </div>
 
@@ -264,6 +265,42 @@
     let activeAssignmentId = null;
     let checkedSteps = [];
     let checkedSafety = [];
+
+    function getTodayISO() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function getDefaultMondayISO() {
+      const d = new Date();
+      const day = d.getDay(); // 0=Dom, 1=Lun...
+      const diff = day === 0 ? -6 : 1 - day;
+      d.setDate(d.getDate() + diff);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function getCycleStartDate() {
+      return localStorage.getItem("manutention_cycle_start") || getDefaultMondayISO();
+    }
+
+    function saveCycleStartDate() {
+      const val = document.getElementById("cycleStartDateInput").value;
+      if (val) {
+        localStorage.setItem("manutention_cycle_start", val);
+        syncAutomaticSchedule();
+      }
+    }
+
+    function getTargetDate() {
+      const inp = document.getElementById("targetDateInput");
+      if (!inp.value) inp.value = getTodayISO();
+      return inp.value;
+    }
+
+    function daysBetween(startISO, targetISO) {
+      const s = new Date(startISO + "T00:00:00");
+      const t = new Date(targetISO + "T00:00:00");
+      return Math.floor((t - s) / (1000 * 60 * 60 * 24));
+    }
 
     function isAdmin() {
       return currentUser && currentUser.role === "admin";
@@ -302,6 +339,9 @@
         }
 
         currentUser = data;
+        document.getElementById("targetDateInput").value = getTodayISO();
+        document.getElementById("cycleStartDateInput").value = getCycleStartDate();
+
         document.getElementById("loginView").style.display = "none";
         document.getElementById("appView").style.display = "block";
         document.getElementById("userControls").style.display = "flex";
@@ -350,7 +390,6 @@
 
         if (isAdmin()) {
           renderAdminStats();
-          populateAdminSelects();
           renderAssignmentsAdmin();
           renderLogs();
         }
@@ -371,66 +410,108 @@
       return machineryList.find(m => m.id === id);
     }
 
+    // Calcola automaticamente quali macchine sono dovute nella data scelta e a quale operaio toccano
+    function computeAutomaticPlan(targetDate) {
+      const workers = operators.filter(o => o.role === "operaio" && o.active !== false);
+      if (!workers.length || !machineryList.length) return [];
+
+      const startISO = getCycleStartDate();
+      const diffDays = daysBetween(startISO, targetDate);
+      const plan = [];
+
+      machineryList.forEach((m, mIdx) => {
+        const freq = Math.max(1, parseInt(m.frequency_days || 1, 10));
+        // Esempio: dal giorno 0 (Lunedì) ogni `freq` giorni (es. 0, 10, 20...) la macchina necessita manutenzione
+        const isDue = diffDays >= 0 && (diffDays % freq === 0);
+        if (isDue) {
+          const cycleIndex = Math.floor(diffDays / freq);
+          const workerIdx = (mIdx + cycleIndex) % workers.length;
+          plan.push({
+            machinery: m,
+            operator: workers[workerIdx],
+            scheduled_date: targetDate,
+            cycle_index: cycleIndex
+          });
+        }
+      });
+
+      return plan;
+    }
+
+    async function syncAutomaticSchedule() {
+      const targetDate = getTargetDate();
+      const plan = computeAutomaticPlan(targetDate);
+
+      for (const item of plan) {
+        const existing = assignments.find(
+          a => a.machinery_id === item.machinery.id && a.scheduled_date === targetDate
+        );
+        if (!existing) {
+          await sb.from("assignments").insert({
+            machinery_id: item.machinery.id,
+            operator_id: item.operator.id,
+            scheduled_date: targetDate,
+            status: "pending"
+          });
+        } else if (existing.status === "pending" && existing.operator_id !== item.operator.id) {
+          await sb.from("assignments")
+            .update({ operator_id: item.operator.id })
+            .eq("id", existing.id);
+        }
+      }
+
+      await refreshAll();
+    }
+
+    async function updateMachineFrequency(machineId, newDays) {
+      if (!isAdmin()) return;
+      const days = Math.max(1, parseInt(newDays || 1, 10));
+      await sb.from("machinery").update({ frequency_days: days }).eq("id", machineId);
+      await refreshAll();
+    }
+
     function renderAdminStats() {
       const workers = operators.filter(o => o.role === "operaio");
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = getTargetDate();
       const doneToday = logs.filter(l => (l.completed_at || "").startsWith(todayStr)).length;
       const anomalies = logs.filter(l => l.has_anomaly).length;
 
       document.getElementById("adminStats").innerHTML = `
         <div class="stat"><div class="muted">Macchinari</div><div class="num">${machineryList.length}</div></div>
         <div class="stat"><div class="muted">Operai attivi</div><div class="num">${workers.length}</div></div>
-        <div class="stat"><div class="muted">Eseguite oggi</div><div class="num">${doneToday}</div></div>
+        <div class="stat"><div class="muted">Eseguite (${todayStr})</div><div class="num">${doneToday}</div></div>
         <div class="stat"><div class="muted">Anomalie segnalate</div><div class="num" style="color:var(--bad);">${anomalies}</div></div>
       `;
     }
 
-    function populateAdminSelects() {
-      const workers = operators.filter(o => o.role === "operaio");
-      document.getElementById("assignMachinerySelect").innerHTML = machineryList
-        .map(m => `<option value="${m.id}">${m.name} (${m.code || ""})</option>`).join("");
-      document.getElementById("assignOperatorSelect").innerHTML = workers
-        .map(w => `<option value="${w.id}">${w.name}</option>`).join("");
-    }
-
-    async function createAssignment() {
-      const machinery_id = document.getElementById("assignMachinerySelect").value;
-      const operator_id = document.getElementById("assignOperatorSelect").value;
-      await sb.from("assignments").insert({ machinery_id, operator_id, status: "pending" });
-      await refreshAll();
-    }
-
-    async function rotateAssignment() {
-      const workers = operators.filter(o => o.role === "operaio");
-      if (!workers.length) return;
-      const machinery_id = document.getElementById("assignMachinerySelect").value;
-      const currentOpId = document.getElementById("assignOperatorSelect").value;
-      const idx = workers.findIndex(w => w.id === currentOpId);
-      const nextWorker = workers[(idx + 1) % workers.length];
-      document.getElementById("assignOperatorSelect").value = nextWorker.id;
-      await sb.from("assignments").insert({ machinery_id, operator_id: nextWorker.id, status: "pending" });
-      await refreshAll();
-    }
-
     function renderAssignmentsAdmin() {
+      const targetDate = getTargetDate();
       const el = document.getElementById("assignmentsList");
-      if (!assignments.length) {
-        el.innerHTML = `<p class="muted">Nessuna assegnazione attiva.</p>`;
-        return;
-      }
-      el.innerHTML = assignments.slice(0, 10).map(a => {
-        const m = getMachineryObj(a.machinery_id);
-        const pillClass = a.status === "completed" ? "pill-ok" : a.status === "skipped" ? "pill-warn" : "pill-bad";
-        return `
-          <div class="step-item">
-            <div>
-              <strong>${m ? m.name : "Macchina"}</strong> → <span>${getOperatorName(a.operator_id)}</span>
-              <div class="muted">${a.scheduled_date || ""} ${a.skip_reason ? "· Skip: " + a.skip_reason : ""}</div>
+      const plan = computeAutomaticPlan(targetDate);
+
+      const dayAssignments = assignments.filter(a => a.scheduled_date === targetDate);
+
+      let html = `<p class="muted" style="margin-top:0;"><strong>Pianificazione automatica per il ${targetDate}:</strong></p>`;
+      if (!plan.length) {
+        html += `<p class="muted">Nessun macchinario ha scadenza manutenzione in questa data con la frequenza impostata. Cambia data o riduci i giorni di intervallo.</p>`;
+      } else {
+        plan.forEach(p => {
+          const saved = dayAssignments.find(a => a.machinery_id === p.machinery.id);
+          const assignedOpName = saved ? getOperatorName(saved.operator_id) : p.operator.name;
+          const status = saved ? saved.status : "da sincronizzare";
+          const pillClass = status === "completed" ? "pill-ok" : status === "skipped" ? "pill-warn" : "pill-bad";
+          html += `
+            <div class="step-item">
+              <div>
+                <strong>${p.machinery.name}</strong> (ogni ${p.machinery.frequency_days || 1} gg) → <strong>${assignedOpName}</strong>
+                <div class="muted">Data: ${targetDate} ${saved && saved.skip_reason ? "· Skip: " + saved.skip_reason : ""}</div>
+              </div>
+              <span class="pill ${pillClass}">${status}</span>
             </div>
-            <span class="pill ${pillClass}">${a.status}</span>
-          </div>
-        `;
-      }).join("");
+          `;
+        });
+      }
+      el.innerHTML = html;
     }
 
     function renderLogs() {
@@ -458,30 +539,98 @@
     function renderMyAssignments() {
       const el = document.getElementById("myAssignmentsList");
       if (!currentUser) return;
-      const mine = assignments.filter(a => a.operator_id === currentUser.id && a.status === "pending");
-      if (!mine.length) {
-        el.innerHTML = `<p class="muted">Nessuna manutenzione pendente assegnata al tuo profilo oggi. Puoi comunque aprire qualsiasi macchinario dalla lista qui sotto.</p>`;
+      const targetDate = getTargetDate();
+
+      // Prende assegnazioni salvate per l'utente oppure calcola quelle automatiche previste per la data
+      const savedMine = assignments.filter(
+        a => a.operator_id === currentUser.id && a.status === "pending" && (!a.scheduled_date || a.scheduled_date === targetDate)
+      );
+
+      const autoMine = computeAutomaticPlan(targetDate).filter(p => {
+        if (p.operator.id !== currentUser.id) return false;
+        const alreadySaved = assignments.some(a => a.machinery_id === p.machinery.id && a.scheduled_date === targetDate);
+        return !alreadySaved;
+      });
+
+      if (!savedMine.length && !autoMine.length) {
+        el.innerHTML = `<p class="muted">Nessuna manutenzione assegnata al tuo profilo per il ${targetDate}. Puoi comunque aprire qualsiasi macchinario dalla lista qui sotto.</p>`;
         return;
       }
-      el.innerHTML = mine.map(a => {
+
+      let html = "";
+      savedMine.forEach(a => {
         const m = getMachineryObj(a.machinery_id);
-        return `
+        html += `
           <div class="step-item">
             <div>
               <strong>${m ? m.name : "Macchinario"}</strong>
-              <div class="muted">Da eseguire nell'ultima mezz'ora del turno (promemoria ore 12:00)</div>
+              <div class="muted">Data ${a.scheduled_date || targetDate} · Ultima mezz'ora del turno (avviso ore 12:00)</div>
             </div>
             <div class="row-flex">
               <button type="button" onclick="openMachineDetail('${a.machinery_id}', '${a.id}', true)">Avvia</button>
-              <button type="button" class="warn" onclick="skipAssignment('${a.id}', '${a.machinery_id}')">Skip (Assente/Turno)</button>
+              <button type="button" class="warn" onclick="skipAssignment('${a.id}', '${a.machinery_id}', '${a.scheduled_date || targetDate}')">Skip (Assente/Turno)</button>
             </div>
           </div>
         `;
-      }).join("");
+      });
+
+      autoMine.forEach(p => {
+        html += `
+          <div class="step-item">
+            <div>
+              <strong>${p.machinery.name}</strong> <span class="pill pill-warn">Automatica</span>
+              <div class="muted">Data ${p.scheduled_date} · Ogni ${p.machinery.frequency_days || 1} giorni · Ultima mezz'ora del turno</div>
+            </div>
+            <div class="row-flex">
+              <button type="button" onclick="startAutomaticAssignment('${p.machinery.id}', '${p.scheduled_date}')">Avvia</button>
+              <button type="button" class="warn" onclick="skipAutomaticAssignment('${p.machinery.id}', '${p.scheduled_date}')">Skip (Assente/Turno)</button>
+            </div>
+          </div>
+        `;
+      });
+
+      el.innerHTML = html;
     }
 
-    async function skipAssignment(assignmentId, machineryId) {
-      const workers = operators.filter(o => o.role === "operaio");
+    async function startAutomaticAssignment(machineryId, scheduledDate) {
+      const { data } = await sb.from("assignments").insert({
+        machinery_id: machineryId,
+        operator_id: currentUser.id,
+        scheduled_date: scheduledDate,
+        status: "pending"
+      }).select().single();
+
+      await refreshAll();
+      openMachineDetail(machineryId, data ? data.id : null, true);
+    }
+
+    async function skipAutomaticAssignment(machineryId, scheduledDate) {
+      const workers = operators.filter(o => o.role === "operaio" && o.active !== false);
+      const reason = prompt("Motivo dello skip (es. Assente / Permesso / Urgenza):", "Assente") || "Non disponibile";
+
+      await sb.from("assignments").insert({
+        machinery_id: machineryId,
+        operator_id: currentUser.id,
+        scheduled_date: scheduledDate,
+        status: "skipped",
+        skip_reason: reason
+      });
+
+      const idx = workers.findIndex(w => w.id === currentUser.id);
+      const nextWorker = workers[(idx + 1) % workers.length];
+      if (nextWorker) {
+        await sb.from("assignments").insert({
+          machinery_id: machineryId,
+          operator_id: nextWorker.id,
+          scheduled_date: scheduledDate,
+          status: "pending"
+        });
+      }
+      await refreshAll();
+    }
+
+    async function skipAssignment(assignmentId, machineryId, scheduledDate) {
+      const workers = operators.filter(o => o.role === "operaio" && o.active !== false);
       const reason = prompt("Motivo dello skip (es. Assente / Permesso / Urgenza):", "Assente") || "Non disponibile";
       await sb.from("assignments").update({ status: "skipped", skip_reason: reason }).eq("id", assignmentId);
 
@@ -491,6 +640,7 @@
         await sb.from("assignments").insert({
           machinery_id: machineryId,
           operator_id: nextWorker.id,
+          scheduled_date: scheduledDate,
           status: "pending"
         });
       }
@@ -499,17 +649,37 @@
 
     function renderMachineryCards() {
       const el = document.getElementById("machineryList");
+      const targetDate = getTargetDate();
+      const plan = computeAutomaticPlan(targetDate);
+
       el.innerHTML = machineryList.map(m => {
         const pill = m.status === "blocked"
           ? `<span class="pill pill-bad">Anomalia</span>`
           : `<span class="pill pill-ok">Idoneo</span>`;
+        const scheduledItem = plan.find(p => p.machinery.id === m.id);
+        const autoInfo = scheduledItem
+          ? `Assegnato oggi (${targetDate}): <strong>${scheduledItem.operator.name}</strong>`
+          : `Prossima scadenza automatica: ogni ${m.frequency_days || 1} gg`;
+
+        let freqControl = `<div class="muted" style="margin:6px 0;">Frequenza manutenzione: ogni <strong>${m.frequency_days || 1}</strong> giorni</div>`;
+        if (isAdmin()) {
+          freqControl = `
+            <div class="row-flex" style="margin:8px 0;">
+              <span class="muted">Intervallo (giorni):</span>
+              <input type="number" min="1" max="365" value="${m.frequency_days || 1}" style="width:85px; margin:0;" onchange="updateMachineFrequency('${m.id}', this.value)" />
+            </div>
+          `;
+        }
+
         return `
           <div class="card" style="margin:0; background:var(--card-2);">
             <div class="row-flex" style="justify-content:space-between;">
               <strong>${m.name}</strong>
               ${pill}
             </div>
-            <div class="muted" style="margin:6px 0 12px 0;">Codice: ${m.code || ""} · Frequenza: ogni ${m.frequency_days || 2} gg · Step: ${(m.steps || []).length}</div>
+            <div class="muted" style="margin-top:6px;">Codice: ${m.code || ""} · Step: ${(m.steps || []).length}</div>
+            ${freqControl}
+            <div class="muted" style="margin-bottom:10px;">${autoInfo}</div>
             <button type="button" onclick="openMachineDetail('${m.id}', null, true)">Apri scheda</button>
           </div>
         `;
@@ -536,7 +706,7 @@
         <div class="row-flex" style="justify-content:space-between; margin-bottom:10px;">
           <div>
             <h2>${m.name}</h2>
-            <div class="muted">Codice: ${m.code || ""} · Ciclo ogni ${m.frequency_days || 2} giorni</div>
+            <div class="muted">Codice: ${m.code || ""} · Ciclo ogni ${m.frequency_days || 1} giorni</div>
           </div>
           <button type="button" class="secondary" onclick="document.getElementById('machineryDetailBox').style.display='none'">Chiudi</button>
         </div>
