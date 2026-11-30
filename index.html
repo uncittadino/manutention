@@ -277,10 +277,14 @@
         .eq("active", true)
         .maybeSingle();
 
-      if (error || !data) {
-        errEl.textContent = "PIN non valido o operatore non attivo.";
-        return;
-      }
+      if (error) {
+  errEl.textContent = "Errore Supabase: " + error.message;
+  return;
+}
+if (!data) {
+  errEl.textContent = "Nessun utente trovato con questo PIN nella tabella operators.";
+  return;
+}
 
       currentUser = data;
       document.getElementById("loginView").style.display = "none";
