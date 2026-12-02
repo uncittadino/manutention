@@ -96,7 +96,7 @@ async function login(){
   me=data;sessionStorage.setItem('me',JSON.stringify(me));tab='dash';render();
 }
 function logout(){me=null;run=null;sessionStorage.clear();render()}
-const top=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v3</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
+const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v3</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
 
 function render(){
   if(!CONFIG_OK){
@@ -120,7 +120,7 @@ async function worker(){
   const r=await sb.from('assignments').select('*,machinery(*)').eq('operator_id',me.id).eq('scheduled_date',today()).order('created_at');
   if(fail(r))return;A=r.data;const C=await cfg();
   const dt=new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
-  app.innerHTML=top()+`<main><h2>Le mie manutenzioni</h2><p class="muted">${dt}</p>${bn(C)}`+
+  app.innerHTML=hdr()+`<main><h2>Le mie manutenzioni</h2><p class="muted">${dt}</p>${bn(C)}`+
   (A.length?A.map(a=>`<div class="card">${ph(a.machinery)}<div class="row"><div><b>${esc(a.machinery.name)}</b><div class="muted">${esc(a.machinery.code||'')}</div></div><span class="pill ${a.status}">${LBL[a.status]}</span></div>`+
    (a.status==='pending'?`<div class="row g"><button class="go" onclick="start('${a.id}')">Inizia</button><button class="ghost" onclick="askSkip('${a.id}')">Salta</button></div>`:
     a.skip_reason?`<div class="muted" style="margin-top:8px">Motivo: ${esc(a.skip_reason)}</div>`:'')+`</div>`).join(''):
@@ -153,7 +153,7 @@ function runView(){
   const items=(arr,k,list)=>arr.map((v,i)=>{const lock=k==='s1'&&i>0&&!s1[i-1];
     return `<label class="chk ${v?'done':''} ${lock?'lock':''}"><input type="checkbox" ${v?'checked':''} ${lock?'disabled':''} onchange="tg('${k}',${i})"><span>${esc(list[i])}</span></label>`}).join('');
   const ok=s1.every(Boolean)&&s2.every(Boolean)&&out;
-  app.innerHTML=top()+`<main><button class="ghost" style="color:var(--steel);min-height:36px;padding:6px 12px" onclick="run=null;render()">‹ Indietro</button>
+  app.innerHTML=hdr()+`<main><button class="ghost" style="color:var(--steel);min-height:36px;padding:6px 12px" onclick="run=null;render()">‹ Indietro</button>
   <h2 style="margin-top:10px">${esc(m.name)}</h2>
   <h3 style="margin-top:18px">1. Manutenzione</h3>${items(s1,'s1',m.steps)}
   <h3 style="margin-top:18px">2. Messa in sicurezza</h3>${items(s2,'s2',m.safety_checks)}
@@ -173,7 +173,7 @@ async function submit(){
 /* ---------- Amministratore ---------- */
 async function admin(){
   const tabs=[['dash','Panoramica'+(unread?' ('+unread+')':'')],['cal','Calendario'],['cmp','Confronto'],['turni','Turni'],['team','Squadra'],['mac','Macchine'],['log','Storico']];
-  app.innerHTML=top()+`<nav>${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('')}</nav><main id="v">Caricamento…</main>`;
+  app.innerHTML=hdr()+`<nav>${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('')}</nav><main id="v">Caricamento…</main>`;
   await auto();await ({dash:vDash,cal:vCal,cmp:vCmp,turni:vTurni,team:vTeam,mac:vMac,log:vLog})[tab]();
 }
 async function vDash(){
