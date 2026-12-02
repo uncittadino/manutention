@@ -1,878 +1,243 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MANUTENTION — Gestione Manutenzione Macchinari</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --card-2: #0b1220;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-2: #0284c7;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --bad: #ef4444;
-      --border: #334155;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.45;
-    }
-    header {
-      background: var(--card-2);
-      border-bottom: 1px solid var(--border);
-      padding: 14px 18px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      position: sticky;
-      top: 0;
-      z-index: 20;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 800;
-      letter-spacing: 0.06em;
-      font-size: 1.1rem;
-    }
-    .badge-role {
-      font-size: 0.75rem;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.15);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      font-weight: 700;
-      text-transform: uppercase;
-    }
-    .container {
-      max-width: 1080px;
-      margin: 0 auto;
-      padding: 18px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      margin-bottom: 16px;
-    }
-    h1, h2, h3 { margin: 0 0 10px 0; }
-    h2 { font-size: 1.15rem; }
-    h3 { font-size: 1rem; color: var(--accent); }
-    .muted { color: var(--muted); font-size: 0.9rem; }
-    button {
-      background: var(--accent-2);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 10px 14px;
-      font-weight: 600;
-      cursor: pointer;
-      font-size: 0.92rem;
-    }
-    button:hover { filter: brightness(1.08); }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.secondary {
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-    button.danger { background: var(--bad); }
-    button.ok { background: var(--ok); color: #052e16; }
-    button.warn { background: var(--warn); color: #1c1917; }
-    input, select, textarea {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--card-2);
-      color: var(--text);
-      font-size: 0.95rem;
-      margin-bottom: 10px;
-    }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 14px;
-    }
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .stat {
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-    }
-    .stat .num { font-size: 1.5rem; font-weight: 800; color: var(--accent); }
-    .step-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      margin-bottom: 8px;
-    }
-    .step-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex: 1;
-    }
-    .step-item input[type="checkbox"] {
-      width: 20px;
-      height: 20px;
-      margin: 0;
-      accent-color: var(--ok);
-      cursor: pointer;
-    }
-    .pill {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 0.76rem;
-      font-weight: 700;
-    }
-    .pill-ok { background: rgba(34,197,94,0.18); color: #86efac; }
-    .pill-bad { background: rgba(239,68,68,0.2); color: #fca5a5; }
-    .pill-warn { background: rgba(245,158,11,0.2); color: #fcd34d; }
-    .row-flex { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .log-item {
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: var(--card-2);
-      border-left: 4px solid var(--ok);
-      margin-bottom: 8px;
-    }
-    .log-item.anomaly { border-left-color: var(--bad); }
-    .login-box { max-width: 420px; margin: 40px auto; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1f2933">
+<title>MANUTENTION</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--steel:#1f2933;--paper:#f3f4f2;--card:#fff;--line:#d9dcd8;--yel:#f2b705;--red:#c8372d;--grn:#2e7d4f;--mut:#667078;--r:10px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--steel);font:16px/1.45 Barlow,system-ui,sans-serif}
+h1,h2,h3,.brand{font-family:'Barlow Semi Condensed',Barlow,sans-serif;margin:0}
+header{background:var(--steel);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:4px solid var(--yel)}
+.brand{font-size:22px;font-weight:700;letter-spacing:.5px}
+header span{font-size:14px;display:flex;gap:10px;align-items:center}
+main{max-width:760px;margin:0 auto;padding:16px 16px 80px}
+nav{display:flex;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto;position:sticky;top:0;z-index:5}
+nav button{flex:1;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--mut);padding:13px 10px;font-weight:600;white-space:nowrap}
+nav button.on{color:var(--steel);border-bottom-color:var(--yel)}
+button{font:inherit;font-weight:600;background:var(--steel);color:#fff;border:0;border-radius:var(--r);padding:11px 16px;cursor:pointer;min-height:44px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--yel);outline-offset:1px}
+button:disabled{opacity:.35;cursor:not-allowed}
+button.ghost{background:transparent;color:inherit;border:1.5px solid currentColor}
+header button.ghost{padding:6px 12px;min-height:0;color:#fff}
+button.warn{background:var(--red)}button.go{background:var(--yel);color:var(--steel)}
+button.x{background:none;color:var(--red);padding:4px 10px;min-height:0}
+input,select,textarea{font:inherit;width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:var(--r);background:#fff;color:var(--steel)}
+textarea{min-height:90px;resize:vertical}
+label.f{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:12px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.g{gap:8px;margin-top:10px}.g>*{flex:1}
+.muted{color:var(--mut);font-size:14px}
+.pill{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:#e6e8e5;white-space:nowrap}
+.pill.pending{background:#fdf0c2}.pill.completed,.pill.ok{background:#d8eddf;color:var(--grn)}.pill.skipped{background:#e6e8e5}.pill.blocked{background:#f6d8d5;color:var(--red)}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px}
+.kpi b{display:block;font:700 34px/1 'Barlow Semi Condensed',sans-serif}
+.kpi.bad b{color:var(--red)}
+.chk{display:flex;gap:12px;align-items:center;padding:13px 12px;border:1.5px solid var(--line);border-radius:var(--r);margin:8px 0;background:#fff;cursor:pointer}
+.chk input{width:24px;height:24px;flex:none;accent-color:var(--grn)}
+.chk.done{background:#eef7f1;border-color:#b5d8c2}.chk.lock{opacity:.45;cursor:not-allowed}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opts button{background:#fff;color:var(--steel);border:1.5px solid var(--line)}
+.opts button.on{border-color:var(--steel);background:var(--yel)}
+.opts button.on.bad{background:var(--red);color:#fff;border-color:var(--red)}
+.li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 16px;display:flex;gap:10px}
+.bar button{flex:1}
+#modal{display:none;position:fixed;inset:0;background:rgba(31,41,51,.55);align-items:flex-end;justify-content:center;z-index:20}
+#modal.on{display:flex}
+.sheet{background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:18px}
+.sheet button{width:100%;margin-top:8px}
+#toast{position:fixed;top:12px;left:50%;transform:translate(-50%,-80px);background:var(--steel);color:#fff;padding:10px 18px;border-radius:99px;transition:transform .25s;z-index:30}
+#toast.on{transform:translate(-50%,0)}
+.login{max-width:360px;margin:12vh auto;padding:0 20px}
+.login h1{font-size:40px;border-left:8px solid var(--yel);padding-left:12px;margin-bottom:6px}
+.login input{font-size:28px;text-align:center;letter-spacing:10px;margin:18px 0 12px}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <span>MANUTENTION</span>
-      <span id="roleBadge" class="badge-role" style="display:none;"></span>
-    </div>
-    <div id="userControls" class="row-flex" style="display:none;">
-      <span id="currentUserLabel" class="muted"></span>
-      <button type="button" class="secondary" onclick="logout()">Esci</button>
-    </div>
-  </header>
-
-  <div class="container">
-    <!-- LOGIN -->
-    <div id="loginView" class="card login-box">
-      <h2>Accesso MANUTENTION</h2>
-      <p class="muted">Inserisci il tuo PIN (Admin: <code>0000</code> · Operai: <code>1001</code>–<code>1010</code>)</p>
-      <input type="password" id="pinInput" maxlength="6" placeholder="Digita PIN" onkeydown="if(event.key==='Enter') loginWithPin()" />
-      <button type="button" style="width:100%;" onclick="loginWithPin()">Entra</button>
-      <p id="loginError" class="muted" style="color:#fca5a5; margin-top:8px;"></p>
-    </div>
-
-    <!-- APP PRINCIPALE -->
-    <div id="appView" style="display:none;">
-      <div id="runtimeErrorBox" class="card" style="display:none; border-color:var(--bad);">
-        <h3 style="color:#fca5a5;">Avviso di caricamento</h3>
-        <p id="runtimeErrorText" class="muted" style="margin:0; color:#fca5a5;"></p>
-      </div>
-
-      <div class="card">
-        <div class="row-flex" style="justify-content:space-between;">
-          <div>
-            <h2>Finestra Operativa: Ultima mezz'ora del turno</h2>
-            <p class="muted" style="margin:0;">Avviso promemoria ore 12:00 · Turnazione automatica a rotazione · Skip in caso di assenza.</p>
-          </div>
-          <div class="row-flex">
-            <label class="muted" style="margin:0;">Data riferimento:</label>
-            <input type="date" id="targetDateInput" style="width:auto; margin:0;" onchange="refreshAll()" />
-            <button type="button" class="secondary" onclick="refreshAll()">Aggiorna</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- SEZIONE ADMIN -->
-      <div id="adminPanel" style="display:none;">
-        <div class="stats" id="adminStats"></div>
-
-        <div class="grid-2">
-          <div class="card">
-            <h3>Motore Automatico di Turnazione</h3>
-            <p class="muted">Parte dal Lunedì impostato, assegna i macchinari in base ai giorni di intervallo di ciascuna macchina e fa avanzare a rotazione gli operai.</p>
-            <label class="muted">Lunedì di partenza ciclo</label>
-            <input type="date" id="cycleStartDateInput" onchange="saveCycleStartDate()" />
-            <div class="row-flex">
-              <button type="button" onclick="syncAutomaticSchedule()">Genera / Aggiorna turnazione automatica</button>
-            </div>
-            <div id="assignmentsList" style="margin-top:12px;"></div>
-          </div>
-
-          <div class="card">
-            <h3>Notifiche e Storico Amministrazione</h3>
-            <div id="logsList"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- SEZIONE OPERAIO: LE MIE MANUTENZIONI -->
-      <div id="myAssignmentsBox" class="card">
-        <h3>Le mie manutenzioni assegnate</h3>
-        <div id="myAssignmentsList"><p class="muted">Caricamento assegnazioni...</p></div>
-      </div>
-
-      <!-- LISTA MACCHINARI -->
-      <div class="card">
-        <h2>Macchinari e Frequenza Manutenzione</h2>
-        <div id="machineryList" class="grid-2"></div>
-      </div>
-
-      <!-- SCHEDA DETTAGLIO MACCHINARIO + ESECUZIONE + MODIFICA ADMIN -->
-      <div id="machineryDetailBox" class="card" style="display:none;"></div>
-    </div>
-  </div>
-
-  <script>
-    const SUPABASE_URL = "https://ackdvnidnaddicumkvzz.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_eeKj11XwG08UPbnELGsqNA_VlVjpDnU";
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-    let currentUser = null;
-    let operators = [];
-    let machineryList = [];
-    let assignments = [];
-    let logs = [];
-    let selectedMachineId = null;
-    let activeAssignmentId = null;
-    let checkedSteps = [];
-    let checkedSafety = [];
-
-    function getTodayISO() {
-      return new Date().toISOString().slice(0, 10);
-    }
-
-    function getDefaultMondayISO() {
-      const d = new Date();
-      const day = d.getDay(); // 0=Dom, 1=Lun...
-      const diff = day === 0 ? -6 : 1 - day;
-      d.setDate(d.getDate() + diff);
-      return d.toISOString().slice(0, 10);
-    }
-
-    function getCycleStartDate() {
-      return localStorage.getItem("manutention_cycle_start") || getDefaultMondayISO();
-    }
-
-    function saveCycleStartDate() {
-      const val = document.getElementById("cycleStartDateInput").value;
-      if (val) {
-        localStorage.setItem("manutention_cycle_start", val);
-        syncAutomaticSchedule();
-      }
-    }
-
-    function getTargetDate() {
-      const inp = document.getElementById("targetDateInput");
-      if (!inp.value) inp.value = getTodayISO();
-      return inp.value;
-    }
-
-    function daysBetween(startISO, targetISO) {
-      const s = new Date(startISO + "T00:00:00");
-      const t = new Date(targetISO + "T00:00:00");
-      return Math.floor((t - s) / (1000 * 60 * 60 * 24));
-    }
-
-    function isAdmin() {
-      return currentUser && currentUser.role === "admin";
-    }
-
-    function showRuntimeError(msg) {
-      const box = document.getElementById("runtimeErrorBox");
-      const txt = document.getElementById("runtimeErrorText");
-      if (box && txt) {
-        box.style.display = "block";
-        txt.textContent = msg;
-      }
-    }
-
-    async function loginWithPin() {
-      const pin = document.getElementById("pinInput").value.trim();
-      const errEl = document.getElementById("loginError");
-      errEl.textContent = "";
-      if (!pin) return;
-
-      try {
-        const { data, error } = await sb
-          .from("operators")
-          .select("*")
-          .eq("pin", pin)
-          .eq("active", true)
-          .maybeSingle();
-
-        if (error) {
-          errEl.textContent = "Errore Supabase: " + error.message;
-          return;
-        }
-        if (!data) {
-          errEl.textContent = "Nessun utente trovato con questo PIN nella tabella operators.";
-          return;
-        }
-
-        currentUser = data;
-        document.getElementById("targetDateInput").value = getTodayISO();
-        document.getElementById("cycleStartDateInput").value = getCycleStartDate();
-
-        document.getElementById("loginView").style.display = "none";
-        document.getElementById("appView").style.display = "block";
-        document.getElementById("userControls").style.display = "flex";
-        document.getElementById("currentUserLabel").textContent = `${currentUser.name}`;
-
-        const badge = document.getElementById("roleBadge");
-        badge.style.display = "inline-block";
-        badge.textContent = isAdmin() ? "Amministratore" : "Operaio";
-
-        document.getElementById("adminPanel").style.display = isAdmin() ? "block" : "none";
-        await refreshAll();
-      } catch (e) {
-        errEl.textContent = "Errore imprevisto durante il login: " + (e.message || e);
-      }
-    }
-
-    function logout() {
-      currentUser = null;
-      selectedMachineId = null;
-      activeAssignmentId = null;
-      document.getElementById("pinInput").value = "";
-      document.getElementById("appView").style.display = "none";
-      document.getElementById("userControls").style.display = "none";
-      document.getElementById("roleBadge").style.display = "none";
-      document.getElementById("loginView").style.display = "block";
-    }
-
-    async function refreshAll() {
-      try {
-        const [opRes, macRes, assRes, logRes] = await Promise.all([
-          sb.from("operators").select("*"),
-          sb.from("machinery").select("*"),
-          sb.from("assignments").select("*"),
-          sb.from("maintenance_logs").select("*")
-        ]);
-
-        const errs = [opRes.error, macRes.error, assRes.error, logRes.error].filter(Boolean);
-        if (errs.length) {
-          showRuntimeError("Errore lettura tabelle: " + errs.map(x => x.message).join(" | "));
-        }
-
-        operators = opRes.data || [];
-        machineryList = macRes.data || [];
-        assignments = assRes.data || [];
-        logs = logRes.data || [];
-
-        if (isAdmin()) {
-          renderAdminStats();
-          renderAssignmentsAdmin();
-          renderLogs();
-        }
-        renderMyAssignments();
-        renderMachineryCards();
-        if (selectedMachineId) {
-          openMachineDetail(selectedMachineId, activeAssignmentId, false);
-        }
-      } catch (e) {
-        showRuntimeError("Errore aggiornamento dati: " + (e.message || e));
-      }
-    }
-
-    function getOperatorName(id) {
-      return (operators.find(o => o.id === id) || {}).name || "N/D";
-    }
-    function getMachineryObj(id) {
-      return machineryList.find(m => m.id === id);
-    }
-
-    // Calcola automaticamente quali macchine sono dovute nella data scelta e a quale operaio toccano
-    function computeAutomaticPlan(targetDate) {
-      const workers = operators.filter(o => o.role === "operaio" && o.active !== false);
-      if (!workers.length || !machineryList.length) return [];
-
-      const startISO = getCycleStartDate();
-      const diffDays = daysBetween(startISO, targetDate);
-      const plan = [];
-
-      machineryList.forEach((m, mIdx) => {
-        const freq = Math.max(1, parseInt(m.frequency_days || 1, 10));
-        // Esempio: dal giorno 0 (Lunedì) ogni `freq` giorni (es. 0, 10, 20...) la macchina necessita manutenzione
-        const isDue = diffDays >= 0 && (diffDays % freq === 0);
-        if (isDue) {
-          const cycleIndex = Math.floor(diffDays / freq);
-          const workerIdx = (mIdx + cycleIndex) % workers.length;
-          plan.push({
-            machinery: m,
-            operator: workers[workerIdx],
-            scheduled_date: targetDate,
-            cycle_index: cycleIndex
-          });
-        }
-      });
-
-      return plan;
-    }
-
-    async function syncAutomaticSchedule() {
-      const targetDate = getTargetDate();
-      const plan = computeAutomaticPlan(targetDate);
-
-      for (const item of plan) {
-        const existing = assignments.find(
-          a => a.machinery_id === item.machinery.id && a.scheduled_date === targetDate
-        );
-        if (!existing) {
-          await sb.from("assignments").insert({
-            machinery_id: item.machinery.id,
-            operator_id: item.operator.id,
-            scheduled_date: targetDate,
-            status: "pending"
-          });
-        } else if (existing.status === "pending" && existing.operator_id !== item.operator.id) {
-          await sb.from("assignments")
-            .update({ operator_id: item.operator.id })
-            .eq("id", existing.id);
-        }
-      }
-
-      await refreshAll();
-    }
-
-    async function updateMachineFrequency(machineId, newDays) {
-      if (!isAdmin()) return;
-      const days = Math.max(1, parseInt(newDays || 1, 10));
-      await sb.from("machinery").update({ frequency_days: days }).eq("id", machineId);
-      await refreshAll();
-    }
-
-    function renderAdminStats() {
-      const workers = operators.filter(o => o.role === "operaio");
-      const todayStr = getTargetDate();
-      const doneToday = logs.filter(l => (l.completed_at || "").startsWith(todayStr)).length;
-      const anomalies = logs.filter(l => l.has_anomaly).length;
-
-      document.getElementById("adminStats").innerHTML = `
-        <div class="stat"><div class="muted">Macchinari</div><div class="num">${machineryList.length}</div></div>
-        <div class="stat"><div class="muted">Operai attivi</div><div class="num">${workers.length}</div></div>
-        <div class="stat"><div class="muted">Eseguite (${todayStr})</div><div class="num">${doneToday}</div></div>
-        <div class="stat"><div class="muted">Anomalie segnalate</div><div class="num" style="color:var(--bad);">${anomalies}</div></div>
-      `;
-    }
-
-    function renderAssignmentsAdmin() {
-      const targetDate = getTargetDate();
-      const el = document.getElementById("assignmentsList");
-      const plan = computeAutomaticPlan(targetDate);
-
-      const dayAssignments = assignments.filter(a => a.scheduled_date === targetDate);
-
-      let html = `<p class="muted" style="margin-top:0;"><strong>Pianificazione automatica per il ${targetDate}:</strong></p>`;
-      if (!plan.length) {
-        html += `<p class="muted">Nessun macchinario ha scadenza manutenzione in questa data con la frequenza impostata. Cambia data o riduci i giorni di intervallo.</p>`;
-      } else {
-        plan.forEach(p => {
-          const saved = dayAssignments.find(a => a.machinery_id === p.machinery.id);
-          const assignedOpName = saved ? getOperatorName(saved.operator_id) : p.operator.name;
-          const status = saved ? saved.status : "da sincronizzare";
-          const pillClass = status === "completed" ? "pill-ok" : status === "skipped" ? "pill-warn" : "pill-bad";
-          html += `
-            <div class="step-item">
-              <div>
-                <strong>${p.machinery.name}</strong> (ogni ${p.machinery.frequency_days || 1} gg) → <strong>${assignedOpName}</strong>
-                <div class="muted">Data: ${targetDate} ${saved && saved.skip_reason ? "· Skip: " + saved.skip_reason : ""}</div>
-              </div>
-              <span class="pill ${pillClass}">${status}</span>
-            </div>
-          `;
-        });
-      }
-      el.innerHTML = html;
-    }
-
-    function renderLogs() {
-      const el = document.getElementById("logsList");
-      if (!logs.length) {
-        el.innerHTML = `<p class="muted">Nessuna manutenzione completata finora.</p>`;
-        return;
-      }
-      el.innerHTML = logs.map(l => {
-        const m = getMachineryObj(l.machinery_id);
-        const op = getOperatorName(l.operator_id);
-        const dt = l.completed_at ? new Date(l.completed_at).toLocaleString("it-IT") : "";
-        const statusText = l.has_anomaly
-          ? `ANOMALIA (${l.anomaly_type || "Segnalata"}): ${l.notes || ""}`
-          : "Nessuna anomalia riscontrata";
-        return `
-          <div class="log-item ${l.has_anomaly ? "anomaly" : ""}">
-            <div><strong>${op}</strong> ha eseguito la manutenzione di <strong>${m ? m.name : "Macchina"}</strong></div>
-            <div class="muted">${dt} · <strong>${statusText}</strong></div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    function renderMyAssignments() {
-      const el = document.getElementById("myAssignmentsList");
-      if (!currentUser) return;
-      const targetDate = getTargetDate();
-
-      // Prende assegnazioni salvate per l'utente oppure calcola quelle automatiche previste per la data
-      const savedMine = assignments.filter(
-        a => a.operator_id === currentUser.id && a.status === "pending" && (!a.scheduled_date || a.scheduled_date === targetDate)
-      );
-
-      const autoMine = computeAutomaticPlan(targetDate).filter(p => {
-        if (p.operator.id !== currentUser.id) return false;
-        const alreadySaved = assignments.some(a => a.machinery_id === p.machinery.id && a.scheduled_date === targetDate);
-        return !alreadySaved;
-      });
-
-      if (!savedMine.length && !autoMine.length) {
-        el.innerHTML = `<p class="muted">Nessuna manutenzione assegnata al tuo profilo per il ${targetDate}. Puoi comunque aprire qualsiasi macchinario dalla lista qui sotto.</p>`;
-        return;
-      }
-
-      let html = "";
-      savedMine.forEach(a => {
-        const m = getMachineryObj(a.machinery_id);
-        html += `
-          <div class="step-item">
-            <div>
-              <strong>${m ? m.name : "Macchinario"}</strong>
-              <div class="muted">Data ${a.scheduled_date || targetDate} · Ultima mezz'ora del turno (avviso ore 12:00)</div>
-            </div>
-            <div class="row-flex">
-              <button type="button" onclick="openMachineDetail('${a.machinery_id}', '${a.id}', true)">Avvia</button>
-              <button type="button" class="warn" onclick="skipAssignment('${a.id}', '${a.machinery_id}', '${a.scheduled_date || targetDate}')">Skip (Assente/Turno)</button>
-            </div>
-          </div>
-        `;
-      });
-
-      autoMine.forEach(p => {
-        html += `
-          <div class="step-item">
-            <div>
-              <strong>${p.machinery.name}</strong> <span class="pill pill-warn">Automatica</span>
-              <div class="muted">Data ${p.scheduled_date} · Ogni ${p.machinery.frequency_days || 1} giorni · Ultima mezz'ora del turno</div>
-            </div>
-            <div class="row-flex">
-              <button type="button" onclick="startAutomaticAssignment('${p.machinery.id}', '${p.scheduled_date}')">Avvia</button>
-              <button type="button" class="warn" onclick="skipAutomaticAssignment('${p.machinery.id}', '${p.scheduled_date}')">Skip (Assente/Turno)</button>
-            </div>
-          </div>
-        `;
-      });
-
-      el.innerHTML = html;
-    }
-
-    async function startAutomaticAssignment(machineryId, scheduledDate) {
-      const { data } = await sb.from("assignments").insert({
-        machinery_id: machineryId,
-        operator_id: currentUser.id,
-        scheduled_date: scheduledDate,
-        status: "pending"
-      }).select().single();
-
-      await refreshAll();
-      openMachineDetail(machineryId, data ? data.id : null, true);
-    }
-
-    async function skipAutomaticAssignment(machineryId, scheduledDate) {
-      const workers = operators.filter(o => o.role === "operaio" && o.active !== false);
-      const reason = prompt("Motivo dello skip (es. Assente / Permesso / Urgenza):", "Assente") || "Non disponibile";
-
-      await sb.from("assignments").insert({
-        machinery_id: machineryId,
-        operator_id: currentUser.id,
-        scheduled_date: scheduledDate,
-        status: "skipped",
-        skip_reason: reason
-      });
-
-      const idx = workers.findIndex(w => w.id === currentUser.id);
-      const nextWorker = workers[(idx + 1) % workers.length];
-      if (nextWorker) {
-        await sb.from("assignments").insert({
-          machinery_id: machineryId,
-          operator_id: nextWorker.id,
-          scheduled_date: scheduledDate,
-          status: "pending"
-        });
-      }
-      await refreshAll();
-    }
-
-    async function skipAssignment(assignmentId, machineryId, scheduledDate) {
-      const workers = operators.filter(o => o.role === "operaio" && o.active !== false);
-      const reason = prompt("Motivo dello skip (es. Assente / Permesso / Urgenza):", "Assente") || "Non disponibile";
-      await sb.from("assignments").update({ status: "skipped", skip_reason: reason }).eq("id", assignmentId);
-
-      const idx = workers.findIndex(w => w.id === currentUser.id);
-      const nextWorker = workers[(idx + 1) % workers.length];
-      if (nextWorker) {
-        await sb.from("assignments").insert({
-          machinery_id: machineryId,
-          operator_id: nextWorker.id,
-          scheduled_date: scheduledDate,
-          status: "pending"
-        });
-      }
-      await refreshAll();
-    }
-
-    function renderMachineryCards() {
-      const el = document.getElementById("machineryList");
-      const targetDate = getTargetDate();
-      const plan = computeAutomaticPlan(targetDate);
-
-      el.innerHTML = machineryList.map(m => {
-        const pill = m.status === "blocked"
-          ? `<span class="pill pill-bad">Anomalia</span>`
-          : `<span class="pill pill-ok">Idoneo</span>`;
-        const scheduledItem = plan.find(p => p.machinery.id === m.id);
-        const autoInfo = scheduledItem
-          ? `Assegnato oggi (${targetDate}): <strong>${scheduledItem.operator.name}</strong>`
-          : `Prossima scadenza automatica: ogni ${m.frequency_days || 1} gg`;
-
-        let freqControl = `<div class="muted" style="margin:6px 0;">Frequenza manutenzione: ogni <strong>${m.frequency_days || 1}</strong> giorni</div>`;
-        if (isAdmin()) {
-          freqControl = `
-            <div class="row-flex" style="margin:8px 0;">
-              <span class="muted">Intervallo (giorni):</span>
-              <input type="number" min="1" max="365" value="${m.frequency_days || 1}" style="width:85px; margin:0;" onchange="updateMachineFrequency('${m.id}', this.value)" />
-            </div>
-          `;
-        }
-
-        return `
-          <div class="card" style="margin:0; background:var(--card-2);">
-            <div class="row-flex" style="justify-content:space-between;">
-              <strong>${m.name}</strong>
-              ${pill}
-            </div>
-            <div class="muted" style="margin-top:6px;">Codice: ${m.code || ""} · Step: ${(m.steps || []).length}</div>
-            ${freqControl}
-            <div class="muted" style="margin-bottom:10px;">${autoInfo}</div>
-            <button type="button" onclick="openMachineDetail('${m.id}', null, true)">Apri scheda</button>
-          </div>
-        `;
-      }).join("");
-    }
-
-    function openMachineDetail(machineId, assignmentId = null, resetChecks = true) {
-      selectedMachineId = machineId;
-      activeAssignmentId = assignmentId;
-      const m = getMachineryObj(machineId);
-      if (!m) return;
-
-      const steps = Array.isArray(m.steps) ? m.steps : [];
-      const safety = Array.isArray(m.safety_checks) ? m.safety_checks : [];
-      if (resetChecks) {
-        checkedSteps = [];
-        checkedSafety = [];
-      }
-
-      const box = document.getElementById("machineryDetailBox");
-      box.style.display = "block";
-
-      let html = `
-        <div class="row-flex" style="justify-content:space-between; margin-bottom:10px;">
-          <div>
-            <h2>${m.name}</h2>
-            <div class="muted">Codice: ${m.code || ""} · Ciclo ogni ${m.frequency_days || 1} giorni</div>
-          </div>
-          <button type="button" class="secondary" onclick="document.getElementById('machineryDetailBox').style.display='none'">Chiudi</button>
-        </div>
-
-        <h3>1. Mansioni di manutenzione (in ordine cronologico)</h3>
-        <div id="stepsContainer">
-      `;
-
-      steps.forEach((stepText, i) => {
-        const canCheck = i === 0 || checkedSteps.includes(i - 1);
-        const isChecked = checkedSteps.includes(i);
-        html += `
-          <div class="step-item">
-            <div class="step-left">
-              <input type="checkbox" ${isChecked ? "checked" : ""} ${!canCheck && !isChecked ? "disabled" : ""} onchange="toggleStep(${i}, this.checked)" />
-              <span><strong>${i + 1}.</strong> ${stepText}</span>
-            </div>
-            ${isAdmin() ? `<button type="button" class="danger" style="padding:6px 10px;" onclick="removeStep(${i})">Rimuovi</button>` : ""}
-          </div>
-        `;
-      });
-
-      html += `</div>`;
-
-      if (isAdmin()) {
-        html += `
-          <div class="row-flex" style="margin-top:8px; margin-bottom:16px;">
-            <input type="text" id="newStepInput" placeholder="Nuova mansione per questo macchinario..." style="flex:1; margin:0;" />
-            <button type="button" onclick="addStep()">+ Aggiungi casella</button>
-          </div>
-        `;
-      }
-
-      html += `<h3>2. Messa in sicurezza per il prossimo operatore</h3><div id="safetyContainer">`;
-      safety.forEach((sText, i) => {
-        const isChecked = checkedSafety.includes(i);
-        html += `
-          <div class="step-item">
-            <div class="step-left">
-              <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleSafety(${i}, this.checked)" />
-              <span>${sText}</span>
-            </div>
-            ${isAdmin() ? `<button type="button" class="danger" style="padding:6px 10px;" onclick="removeSafety(${i})">Rimuovi</button>` : ""}
-          </div>
-        `;
-      });
-      html += `</div>`;
-
-      if (isAdmin()) {
-        html += `
-          <div class="row-flex" style="margin-top:8px; margin-bottom:16px;">
-            <input type="text" id="newSafetyInput" placeholder="Nuovo controllo di sicurezza fine turno..." style="flex:1; margin:0;" />
-            <button type="button" onclick="addSafety()">+ Aggiungi sicurezza</button>
-          </div>
-        `;
-      }
-
-      const allDone = checkedSteps.length === steps.length && checkedSafety.length === safety.length;
-      html += `
-        <div class="card" style="background:var(--card-2); margin-top:14px;">
-          <h3>3. Esito e invio all'amministrazione</h3>
-          <label class="muted">Segnala eventuale anomalia / problema</label>
-          <select id="anomalySelect">
-            <option value="none">Nessuna anomalia — Macchina idonea</option>
-            <option value="Usura / Taglio">Usura / Lama o nastro da verificare</option>
-            <option value="Perdita / Fluidi">Perdita / Livello fluidi o aspirazione</option>
-            <option value="Serraggio / Sicurezza">Serraggio / Organi o sicurezze</option>
-            <option value="Altro">Altro problema</option>
-          </select>
-          <textarea id="notesInput" rows="2" placeholder="Note opzionali o dettagli per chi subentra..."></textarea>
-          <button type="button" class="ok" ${!allDone ? "disabled" : ""} onclick="submitMaintenance()">
-            ${allDone ? "Invia manutenzione completata" : "Completa tutte le spunte per inviare"}
-          </button>
-        </div>
-      `;
-
-      box.innerHTML = html;
-      box.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-
-    function toggleStep(index, checked) {
-      if (checked) {
-        if (!checkedSteps.includes(index)) checkedSteps.push(index);
-      } else {
-        checkedSteps = checkedSteps.filter(i => i !== index && i < index);
-      }
-      openMachineDetail(selectedMachineId, activeAssignmentId, false);
-    }
-
-    function toggleSafety(index, checked) {
-      if (checked) {
-        if (!checkedSafety.includes(index)) checkedSafety.push(index);
-      } else {
-        checkedSafety = checkedSafety.filter(i => i !== index);
-      }
-      openMachineDetail(selectedMachineId, activeAssignmentId, false);
-    }
-
-    async function addStep() {
-      if (!isAdmin()) return;
-      const val = document.getElementById("newStepInput").value.trim();
-      if (!val) return;
-      const m = getMachineryObj(selectedMachineId);
-      const updated = [...(m.steps || []), val];
-      await sb.from("machinery").update({ steps: updated }).eq("id", m.id);
-      await refreshAll();
-    }
-
-    async function removeStep(index) {
-      if (!isAdmin()) return;
-      const m = getMachineryObj(selectedMachineId);
-      const updated = (m.steps || []).filter((_, i) => i !== index);
-      await sb.from("machinery").update({ steps: updated }).eq("id", m.id);
-      checkedSteps = [];
-      await refreshAll();
-    }
-
-    async function addSafety() {
-      if (!isAdmin()) return;
-      const val = document.getElementById("newSafetyInput").value.trim();
-      if (!val) return;
-      const m = getMachineryObj(selectedMachineId);
-      const updated = [...(m.safety_checks || []), val];
-      await sb.from("machinery").update({ safety_checks: updated }).eq("id", m.id);
-      await refreshAll();
-    }
-
-    async function removeSafety(index) {
-      if (!isAdmin()) return;
-      const m = getMachineryObj(selectedMachineId);
-      const updated = (m.safety_checks || []).filter((_, i) => i !== index);
-      await sb.from("machinery").update({ safety_checks: updated }).eq("id", m.id);
-      checkedSafety = [];
-      await refreshAll();
-    }
-
-    async function submitMaintenance() {
-      const anomalyVal = document.getElementById("anomalySelect").value;
-      const notes = document.getElementById("notesInput").value.trim();
-      const hasAnomaly = anomalyVal !== "none";
-
-      await sb.from("maintenance_logs").insert({
-        machinery_id: selectedMachineId,
-        operator_id: currentUser.id,
-        assignment_id: activeAssignmentId,
-        has_anomaly: hasAnomaly,
-        anomaly_type: hasAnomaly ? anomalyVal : null,
-        notes: notes || null
-      });
-
-      await sb.from("machinery")
-        .update({ status: hasAnomaly ? "blocked" : "ok" })
-        .eq("id", selectedMachineId);
-
-      if (activeAssignmentId) {
-        await sb.from("assignments")
-          .update({ status: "completed" })
-          .eq("id", activeAssignmentId);
-      }
-
-      alert("Manutenzione inviata all'amministrazione.");
-      checkedSteps = [];
-      checkedSafety = [];
-      activeAssignmentId = null;
-      await refreshAll();
-    }
-  </script>
+<div id="app"></div><div id="modal"></div><div id="toast"></div>
+<script>
+const SB_URL='https://ackdvnidnaddicumkvzz.supabase.co', SB_KEY='sb_publishable_eeKj11XwG08UPbnELGsqNA_VlVjpDnU';
+const LIB_OK=typeof supabase!=='undefined', CONFIG_OK=LIB_OK&&!SB_URL.startsWith('INCOLLA');
+const sb=CONFIG_OK?supabase.createClient(SB_URL,SB_KEY):null;
+const app=document.getElementById('app');
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date().toLocaleDateString('sv-SE');
+const dmy=d=>new Date(d).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const LBL={pending:'Da fare',completed:'Completata',skipped:'Saltata',ok:'Operativa',blocked:'Bloccata'};
+const OUT=['none','Usura / Taglio','Perdita / Fluidi','Serraggio / Sicurezza','Altro'];
+const SKIP=['Assente','Permesso','Urgenza'];
+let me=JSON.parse(sessionStorage.getItem('me')||'null'),tab='dash',run=null,A=[],M=[],date=today();
+
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2600)}
+function modal(h){const m=$('#modal');m.innerHTML=h?`<div class="sheet">${h}</div>`:'';m.className=h?'on':''}
+const fail=r=>{if(r&&r.error){toast('Errore: '+r.error.message);return true}return false};
+
+/* ---------- Accesso ---------- */
+async function login(){
+  const pin=$('#pin').value.trim();
+  const {data,error}=await sb.from('operators').select('*').eq('pin',pin).eq('active',true).maybeSingle();
+  if(error)return toast('Errore di connessione al database');
+  if(!data)return toast('PIN non valido');
+  me=data;sessionStorage.setItem('me',JSON.stringify(me));tab='dash';render();
+}
+function logout(){me=null;run=null;sessionStorage.clear();render()}
+const top=()=>`<header><div class="brand">MANUTENTION</div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
+
+function render(){
+  if(!CONFIG_OK){
+    app.innerHTML=`<div class="login"><h1>MANUTENTION</h1><p>${LIB_OK?'Inserisci URL e chiave anon di Supabase in cima al codice (SB_URL e SB_KEY), poi ricarica la pagina.':'Impossibile caricare la libreria Supabase. Controlla la connessione.'}</p></div>`;
+    return;
+  }
+  if(!me){
+    app.innerHTML=`<div class="login"><h1>MANUTENTION</h1><p class="muted">Manutenzione di fine turno</p>
+    <input id="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN" autocomplete="off" onkeydown="if(event.key==='Enter')login()">
+    <button class="go" style="width:100%" onclick="login()">Entra</button></div>`;
+    return;
+  }
+  me.role==='admin'?admin():worker();
+}
+
+/* ---------- Operaio ---------- */
+async function worker(){
+  if(run)return runView();
+  const r=await sb.from('assignments').select('*,machinery(*)').eq('operator_id',me.id).eq('scheduled_date',today()).order('created_at');
+  if(fail(r))return;A=r.data;
+  const dt=new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
+  app.innerHTML=top()+`<main><h2>Le mie manutenzioni</h2><p class="muted">${dt}</p>`+
+  (A.length?A.map(a=>`<div class="card"><div class="row"><div><b>${esc(a.machinery.name)}</b><div class="muted">${esc(a.machinery.code||'')}</div></div><span class="pill ${a.status}">${LBL[a.status]}</span></div>`+
+   (a.status==='pending'?`<div class="row g"><button class="go" onclick="start('${a.id}')">Inizia</button><button class="ghost" onclick="askSkip('${a.id}')">Salta</button></div>`:
+    a.skip_reason?`<div class="muted" style="margin-top:8px">Motivo: ${esc(a.skip_reason)}</div>`:'')+`</div>`).join(''):
+   `<div class="card muted">Oggi non hai manutenzioni assegnate.</div>`)+`</main>`;
+}
+function askSkip(id){
+  modal(`<h3>Perché salti la manutenzione?</h3>`+SKIP.map(s=>`<button class="ghost" style="color:var(--steel)" onclick="doSkip('${id}','${s}')">${s}</button>`).join('')+`<button onclick="modal()">Annulla</button>`);
+}
+async function doSkip(id,reason){
+  modal();
+  const a=A.find(x=>x.id===id);
+  if(fail(await sb.from('assignments').update({status:'skipped',skip_reason:reason}).eq('id',id)))return;
+  const ws=(await sb.from('operators').select('id').eq('role','operaio').eq('active',true).order('name')).data||[];
+  const i=ws.findIndex(w=>w.id===me.id), next=ws[(i+1)%ws.length];
+  if(next&&next.id!==me.id)await sb.from('assignments').insert({machinery_id:a.machinery_id,operator_id:next.id,scheduled_date:a.scheduled_date});
+  toast('Incarico passato al collega successivo');render();
+}
+function start(id){
+  const a=A.find(x=>x.id===id),m=a.machinery;
+  run={a,m,s1:m.steps.map(()=>false),s2:m.safety_checks.map(()=>false),out:null,notes:''};render();
+}
+function tg(k,i){
+  const v=!run[k][i];run[k][i]=v;
+  if(k==='s1'&&!v)for(let j=i+1;j<run.s1.length;j++)run.s1[j]=false;
+  render();
+}
+function runView(){
+  const {m,s1,s2,out,notes}=run;
+  const items=(arr,k,list)=>arr.map((v,i)=>{const lock=k==='s1'&&i>0&&!s1[i-1];
+    return `<label class="chk ${v?'done':''} ${lock?'lock':''}"><input type="checkbox" ${v?'checked':''} ${lock?'disabled':''} onchange="tg('${k}',${i})"><span>${esc(list[i])}</span></label>`}).join('');
+  const ok=s1.every(Boolean)&&s2.every(Boolean)&&out;
+  app.innerHTML=top()+`<main><button class="ghost" style="color:var(--steel);min-height:36px;padding:6px 12px" onclick="run=null;render()">‹ Indietro</button>
+  <h2 style="margin-top:10px">${esc(m.name)}</h2>
+  <h3 style="margin-top:18px">1. Manutenzione</h3>${items(s1,'s1',m.steps)}
+  <h3 style="margin-top:18px">2. Messa in sicurezza</h3>${items(s2,'s2',m.safety_checks)}
+  <h3 style="margin-top:18px">3. Esito</h3>
+  <div class="opts">${OUT.map(o=>`<button class="${out===o?'on':''} ${o!=='none'?'bad':''}" onclick="run.out='${o}';render()">${o==='none'?'Tutto a posto':o}</button>`).join('')}</div>
+  <label class="f">Note (facoltative)</label><textarea oninput="run.notes=this.value" placeholder="Descrivi l'anomalia, se presente">${esc(notes)}</textarea></main>
+  <div class="bar"><button class="go" ${ok?'':'disabled'} onclick="submit()">Invia e chiudi manutenzione</button></div>`;
+}
+async function submit(){
+  const {a,m,out,notes}=run,an=out!=='none';
+  if(fail(await sb.from('maintenance_logs').insert({machinery_id:m.id,operator_id:me.id,assignment_id:a.id,has_anomaly:an,anomaly_type:an?out:null,notes:notes||null})))return;
+  await sb.from('machinery').update({status:an?'blocked':'ok'}).eq('id',m.id);
+  await sb.from('assignments').update({status:'completed'}).eq('id',a.id);
+  run=null;toast('Manutenzione registrata');render();
+}
+
+/* ---------- Amministratore ---------- */
+async function admin(){
+  const tabs=[['dash','Panoramica'],['turni','Turni'],['mac','Macchine'],['log','Storico']];
+  app.innerHTML=top()+`<nav>${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('')}</nav><main id="v">Caricamento…</main>`;
+  await ({dash:vDash,turni:vTurni,mac:vMac,log:vLog})[tab]();
+}
+async function vDash(){
+  const t0=new Date(today()+'T00:00:00').toISOString();
+  const [ms,os,lg]=await Promise.all([
+    sb.from('machinery').select('*').order('name'),
+    sb.from('operators').select('id').eq('role','operaio').eq('active',true),
+    sb.from('maintenance_logs').select('has_anomaly').gte('completed_at',t0)]);
+  const bl=(ms.data||[]).filter(m=>m.status==='blocked'),L=lg.data||[];
+  $('#v').innerHTML=`<div class="kpis">
+  <div class="kpi"><b>${(ms.data||[]).length}</b>Macchinari</div><div class="kpi"><b>${(os.data||[]).length}</b>Operai attivi</div>
+  <div class="kpi"><b>${L.length}</b>Manutenzioni oggi</div><div class="kpi ${L.some(x=>x.has_anomaly)?'bad':''}"><b>${L.filter(x=>x.has_anomaly).length}</b>Anomalie oggi</div></div>
+  <h3>Macchine bloccate</h3>`+(bl.length?bl.map(m=>`<div class="card row"><div><b>${esc(m.name)}</b><div class="muted">${esc(m.code||'')}</div></div><button onclick="restore('${m.id}')">Segna operativa</button></div>`).join(''):`<div class="card muted">Nessuna macchina bloccata.</div>`);
+}
+async function restore(id){if(!fail(await sb.from('machinery').update({status:'ok'}).eq('id',id))){toast('Macchina ripristinata');render()}}
+
+async function vTurni(){
+  const [st,as]=await Promise.all([
+    sb.from('settings').select('value').eq('key','cycle_start').maybeSingle(),
+    sb.from('assignments').select('*,operators(name),machinery(name,code)').eq('scheduled_date',date).order('created_at')]);
+  const start=st.data?.value||date;
+  $('#v').innerHTML=`<div class="card"><label class="f" style="margin-top:0">Data da pianificare</label><input type="date" value="${date}" onchange="date=this.value;render()">
+  <label class="f">Inizio ciclo di rotazione</label><input type="date" value="${start}" onchange="setStart(this.value)">
+  <button class="go" style="width:100%;margin-top:12px" onclick="gen()">Genera turni</button></div>
+  <h3>Turni del ${new Date(date).toLocaleDateString('it-IT')}</h3>`+
+  ((as.data||[]).length?as.data.map(a=>`<div class="card row"><div><b>${esc(a.machinery.name)}</b><div class="muted">${esc(a.operators.name)}${a.skip_reason?' · '+esc(a.skip_reason):''}</div></div><span class="pill ${a.status}">${LBL[a.status]}</span></div>`).join(''):`<div class="card muted">Nessun turno per questa data. Usa “Genera turni”.</div>`);
+}
+async function setStart(v){if(!fail(await sb.from('settings').upsert({key:'cycle_start',value:v})))toast('Inizio ciclo salvato')}
+async function gen(){
+  const [ms,ws,st,ex]=await Promise.all([
+    sb.from('machinery').select('*').order('name'),
+    sb.from('operators').select('id').eq('role','operaio').eq('active',true).order('name'),
+    sb.from('settings').select('value').eq('key','cycle_start').maybeSingle(),
+    sb.from('assignments').select('machinery_id').eq('scheduled_date',date)]);
+  const W=ws.data||[];if(!W.length)return toast('Nessun operaio attivo');
+  const have=new Set((ex.data||[]).map(x=>x.machinery_id));
+  const diff=Math.round((new Date(date)-new Date(st.data?.value||date))/864e5),rows=[];
+  (ms.data||[]).forEach((m,i)=>{
+    if(have.has(m.id)||diff<0||diff%m.frequency_days)return;
+    rows.push({machinery_id:m.id,operator_id:W[(i+diff/m.frequency_days)%W.length].id,scheduled_date:date});
+  });
+  if(rows.length&&fail(await sb.from('assignments').insert(rows)))return;
+  toast(rows.length?rows.length+' turni creati':'Nessun nuovo turno dovuto');render();
+}
+
+const lst=(m,f)=>m[f].map((t,i)=>`<div class="li"><span>${esc(t)}</span><button class="x" onclick="del('${m.id}','${f}',${i})" aria-label="Rimuovi">Rimuovi</button></div>`).join('')+
+  `<div class="row g"><input id="n-${m.id}-${f}" placeholder="Nuova voce" style="flex:3"><button onclick="add('${m.id}','${f}')">Aggiungi</button></div>`;
+async function vMac(){
+  const r=await sb.from('machinery').select('*').order('name');if(fail(r))return;M=r.data;
+  $('#v').innerHTML=`<div class="card"><h3>Nuovo macchinario</h3><label class="f">Nome</label><input id="nm"><label class="f">Codice</label><input id="nc"><button style="width:100%;margin-top:12px" onclick="addMac()">Aggiungi macchinario</button></div>`+
+  M.map(m=>`<details class="card"><summary><b>${esc(m.name)}</b> <span class="muted">${esc(m.code||'')} · ogni ${m.frequency_days} gg</span></summary>
+   <label class="f">Frequenza (giorni)</label><input type="number" min="1" value="${m.frequency_days}" onchange="setFreq('${m.id}',this.value)">
+   <h3 style="margin-top:16px">Mansioni di manutenzione</h3>${lst(m,'steps')}
+   <h3 style="margin-top:16px">Messa in sicurezza</h3>${lst(m,'safety_checks')}</details>`).join('');
+}
+async function addMac(){
+  const name=$('#nm').value.trim();if(!name)return toast('Inserisci il nome');
+  if(!fail(await sb.from('machinery').insert({name,code:$('#nc').value.trim()||null}))){toast('Macchinario aggiunto');render()}
+}
+async function saveList(id,f){const m=M.find(x=>x.id===id);if(!fail(await sb.from('machinery').update({[f]:m[f]}).eq('id',id)))render()}
+function add(id,f){const v=$(`#n-${id}-${f}`).value.trim();if(!v)return;M.find(x=>x.id===id)[f].push(v);saveList(id,f)}
+function del(id,f,i){M.find(x=>x.id===id)[f].splice(i,1);saveList(id,f)}
+async function setFreq(id,v){v=parseInt(v);if(!(v>0))return toast('Frequenza non valida');if(!fail(await sb.from('machinery').update({frequency_days:v}).eq('id',id)))toast('Frequenza salvata')}
+
+async function vLog(){
+  const r=await sb.from('maintenance_logs').select('*,operators(name),machinery(name)').order('completed_at',{ascending:false}).limit(50);
+  if(fail(r))return;
+  $('#v').innerHTML=`<h3>Ultime manutenzioni</h3>`+(r.data.length?r.data.map(l=>`<div class="card"><div class="row"><b>${esc(l.machinery?.name)}</b><span class="pill ${l.has_anomaly?'blocked':'ok'}">${l.has_anomaly?esc(l.anomaly_type):'Nessuna anomalia'}</span></div>
+  <div class="muted">${esc(l.operators?.name)} · ${dmy(l.completed_at)}</div>${l.notes?`<p style="margin:8px 0 0">${esc(l.notes)}</p>`:''}</div>`).join(''):`<div class="card muted">Nessuna manutenzione registrata.</div>`);
+}
+
+render();
+</script>
 </body>
 </html>
