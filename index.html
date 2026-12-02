@@ -59,13 +59,18 @@ label.f{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 .login{max-width:360px;margin:12vh auto;padding:0 20px}
 .login h1{font-size:40px;border-left:8px solid var(--yel);padding-left:12px;margin-bottom:6px}
 .login input{font-size:28px;text-align:center;letter-spacing:10px;margin:18px 0 12px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:12px 0}
+.day{background:#fff;color:var(--steel);border:1px solid var(--line);padding:6px 0;min-height:50px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.day small{font-size:11px;background:var(--grn);color:#fff;border-radius:99px;padding:0 7px}.day.bad small{background:var(--red)}.day.sel{outline:3px solid var(--yel)}
+.ph{width:100%;max-height:170px;object-fit:cover;border-radius:8px;margin:0 0 10px}
+.tw{overflow-x:auto}table.t{width:100%;border-collapse:collapse;font-size:14px}.t td,.t th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
 <body>
 <div id="app"></div><div id="modal"></div><div id="toast"></div>
 <script>
-const SB_URL='https://ackdvnidnaddicumkvzz.supabase.co', SB_KEY='sb_publishable_eeKj11XwG08UPbnELGsqNA_VlVjpDnU';
+const SB_URL='INCOLLA_QUI_PROJECT_URL', SB_KEY='INCOLLA_QUI_ANON_KEY';
 const LIB_OK=typeof supabase!=='undefined', CONFIG_OK=LIB_OK&&!SB_URL.startsWith('INCOLLA');
 const sb=CONFIG_OK?supabase.createClient(SB_URL,SB_KEY):null;
 const app=document.getElementById('app');
@@ -91,7 +96,7 @@ async function login(){
   me=data;sessionStorage.setItem('me',JSON.stringify(me));tab='dash';render();
 }
 function logout(){me=null;run=null;sessionStorage.clear();render()}
-const top=()=>`<header><div class="brand">MANUTENTION</div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
+const top=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v3</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
 
 function render(){
   if(!CONFIG_OK){
@@ -101,7 +106,8 @@ function render(){
   if(!me){
     app.innerHTML=`<div class="login"><h1>MANUTENTION</h1><p class="muted">Manutenzione di fine turno</p>
     <input id="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN" autocomplete="off" onkeydown="if(event.key==='Enter')login()">
-    <button class="go" style="width:100%" onclick="login()">Entra</button></div>`;
+    <button class="go" style="width:100%" onclick="login()">Entra</button>
+    <button class="ghost" style="width:100%;margin-top:10px;color:var(--steel)" onclick="board()">Chi tocca oggi?</button></div>`;
     return;
   }
   me.role==='admin'?admin():worker();
@@ -110,11 +116,12 @@ function render(){
 /* ---------- Operaio ---------- */
 async function worker(){
   if(run)return runView();
+  await auto();
   const r=await sb.from('assignments').select('*,machinery(*)').eq('operator_id',me.id).eq('scheduled_date',today()).order('created_at');
-  if(fail(r))return;A=r.data;
+  if(fail(r))return;A=r.data;const C=await cfg();
   const dt=new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
-  app.innerHTML=top()+`<main><h2>Le mie manutenzioni</h2><p class="muted">${dt}</p>`+
-  (A.length?A.map(a=>`<div class="card"><div class="row"><div><b>${esc(a.machinery.name)}</b><div class="muted">${esc(a.machinery.code||'')}</div></div><span class="pill ${a.status}">${LBL[a.status]}</span></div>`+
+  app.innerHTML=top()+`<main><h2>Le mie manutenzioni</h2><p class="muted">${dt}</p>${bn(C)}`+
+  (A.length?A.map(a=>`<div class="card">${ph(a.machinery)}<div class="row"><div><b>${esc(a.machinery.name)}</b><div class="muted">${esc(a.machinery.code||'')}</div></div><span class="pill ${a.status}">${LBL[a.status]}</span></div>`+
    (a.status==='pending'?`<div class="row g"><button class="go" onclick="start('${a.id}')">Inizia</button><button class="ghost" onclick="askSkip('${a.id}')">Salta</button></div>`:
     a.skip_reason?`<div class="muted" style="margin-top:8px">Motivo: ${esc(a.skip_reason)}</div>`:'')+`</div>`).join(''):
    `<div class="card muted">Oggi non hai manutenzioni assegnate.</div>`)+`</main>`;
@@ -126,9 +133,10 @@ async function doSkip(id,reason){
   modal();
   const a=A.find(x=>x.id===id);
   if(fail(await sb.from('assignments').update({status:'skipped',skip_reason:reason}).eq('id',id)))return;
-  const ws=(await sb.from('operators').select('id').eq('role','operaio').eq('active',true).order('name')).data||[];
-  const i=ws.findIndex(w=>w.id===me.id), next=ws[(i+1)%ws.length];
-  if(next&&next.id!==me.id)await sb.from('assignments').insert({machinery_id:a.machinery_id,operator_id:next.id,scheduled_date:a.scheduled_date});
+  const [ws,lg,tk]=await Promise.all([sb.from('operators').select('id').eq('role','operaio').eq('active',true).order('name'),sb.from('maintenance_logs').select('machinery_id,operator_id,completed_at'),sb.from('assignments').select('operator_id').eq('machinery_id',a.machinery_id).eq('scheduled_date',a.scheduled_date)]);
+  const next=rank(ws.data||[],lg.data||[],a.machinery_id,(tk.data||[]).map(x=>x.operator_id))[0];
+  if(!next){toast("Nessun collega disponibile, avvisa l'amministratore");return render()}
+  await sb.from('assignments').insert({machinery_id:a.machinery_id,operator_id:next.id,scheduled_date:a.scheduled_date});
   toast('Incarico passato al collega successivo');render();
 }
 function start(id){
@@ -159,14 +167,14 @@ async function submit(){
   if(fail(await sb.from('maintenance_logs').insert({machinery_id:m.id,operator_id:me.id,assignment_id:a.id,has_anomaly:an,anomaly_type:an?out:null,notes:notes||null})))return;
   await sb.from('machinery').update({status:an?'blocked':'ok'}).eq('id',m.id);
   await sb.from('assignments').update({status:'completed'}).eq('id',a.id);
-  run=null;toast('Manutenzione registrata');render();
+  run=null;toast('Manutenzione registrata');KIOSK?logout():render();
 }
 
 /* ---------- Amministratore ---------- */
 async function admin(){
-  const tabs=[['dash','Panoramica'],['turni','Turni'],['mac','Macchine'],['log','Storico']];
+  const tabs=[['dash','Panoramica'+(unread?' ('+unread+')':'')],['cal','Calendario'],['cmp','Confronto'],['turni','Turni'],['team','Squadra'],['mac','Macchine'],['log','Storico']];
   app.innerHTML=top()+`<nav>${tabs.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('')}</nav><main id="v">Caricamento…</main>`;
-  await ({dash:vDash,turni:vTurni,mac:vMac,log:vLog})[tab]();
+  await auto();await ({dash:vDash,cal:vCal,cmp:vCmp,turni:vTurni,team:vTeam,mac:vMac,log:vLog})[tab]();
 }
 async function vDash(){
   const t0=new Date(today()+'T00:00:00').toISOString();
@@ -175,7 +183,7 @@ async function vDash(){
     sb.from('operators').select('id').eq('role','operaio').eq('active',true),
     sb.from('maintenance_logs').select('has_anomaly').gte('completed_at',t0)]);
   const bl=(ms.data||[]).filter(m=>m.status==='blocked'),L=lg.data||[];
-  $('#v').innerHTML=`<div class="kpis">
+  $('#v').innerHTML=await notif()+`<div class="kpis">
   <div class="kpi"><b>${(ms.data||[]).length}</b>Macchinari</div><div class="kpi"><b>${(os.data||[]).length}</b>Operai attivi</div>
   <div class="kpi"><b>${L.length}</b>Manutenzioni oggi</div><div class="kpi ${L.some(x=>x.has_anomaly)?'bad':''}"><b>${L.filter(x=>x.has_anomaly).length}</b>Anomalie oggi</div></div>
   <h3>Macchine bloccate</h3>`+(bl.length?bl.map(m=>`<div class="card row"><div><b>${esc(m.name)}</b><div class="muted">${esc(m.code||'')}</div></div><button onclick="restore('${m.id}')">Segna operativa</button></div>`).join(''):`<div class="card muted">Nessuna macchina bloccata.</div>`);
@@ -194,7 +202,7 @@ async function vTurni(){
   ((as.data||[]).length?as.data.map(a=>`<div class="card row"><div><b>${esc(a.machinery.name)}</b><div class="muted">${esc(a.operators.name)}${a.skip_reason?' · '+esc(a.skip_reason):''}</div></div><span class="pill ${a.status}">${LBL[a.status]}</span></div>`).join(''):`<div class="card muted">Nessun turno per questa data. Usa “Genera turni”.</div>`);
 }
 async function setStart(v){if(!fail(await sb.from('settings').upsert({key:'cycle_start',value:v})))toast('Inizio ciclo salvato')}
-async function gen(){
+async function gen(silent){
   const [ms,ws,st,ex]=await Promise.all([
     sb.from('machinery').select('*').order('name'),
     sb.from('operators').select('id').eq('role','operaio').eq('active',true).order('name'),
@@ -203,12 +211,14 @@ async function gen(){
   const W=ws.data||[];if(!W.length)return toast('Nessun operaio attivo');
   const have=new Set((ex.data||[]).map(x=>x.machinery_id));
   const diff=Math.round((new Date(date)-new Date(st.data?.value||date))/864e5),rows=[];
-  (ms.data||[]).forEach((m,i)=>{
+  const lg=(await sb.from('maintenance_logs').select('machinery_id,operator_id,completed_at')).data||[],cnt={};
+  (ms.data||[]).forEach(m=>{
     if(have.has(m.id)||diff<0||diff%m.frequency_days)return;
-    rows.push({machinery_id:m.id,operator_id:W[(i+diff/m.frequency_days)%W.length].id,scheduled_date:date});
+    const w=rank(W,lg,m.id,[],cnt)[0];cnt[w.id]=(cnt[w.id]||0)+1;
+    rows.push({machinery_id:m.id,operator_id:w.id,scheduled_date:date});
   });
-  if(rows.length&&fail(await sb.from('assignments').insert(rows)))return;
-  toast(rows.length?rows.length+' turni creati':'Nessun nuovo turno dovuto');render();
+  if(rows.length){const e=await sb.from('assignments').insert(rows);if(e.error){if(!silent)fail(e);return}}
+  if(!silent){toast(rows.length?rows.length+' turni creati':'Nessun nuovo turno dovuto');render()}
 }
 
 const lst=(m,f)=>m[f].map((t,i)=>`<div class="li"><span>${esc(t)}</span><button class="x" onclick="del('${m.id}','${f}',${i})" aria-label="Rimuovi">Rimuovi</button></div>`).join('')+
@@ -217,9 +227,9 @@ async function vMac(){
   const r=await sb.from('machinery').select('*').order('name');if(fail(r))return;M=r.data;
   $('#v').innerHTML=`<div class="card"><h3>Nuovo macchinario</h3><label class="f">Nome</label><input id="nm"><label class="f">Codice</label><input id="nc"><button style="width:100%;margin-top:12px" onclick="addMac()">Aggiungi macchinario</button></div>`+
   M.map(m=>`<details class="card"><summary><b>${esc(m.name)}</b> <span class="muted">${esc(m.code||'')} · ogni ${m.frequency_days} gg</span></summary>
-   <label class="f">Frequenza (giorni)</label><input type="number" min="1" value="${m.frequency_days}" onchange="setFreq('${m.id}',this.value)">
+   ${ph(m)}<input type="file" accept="image/*" onchange="setPhoto('${m.id}',this)"><label class="f">Frequenza (giorni)</label><input type="number" min="1" value="${m.frequency_days}" onchange="setFreq('${m.id}',this.value)">
    <h3 style="margin-top:16px">Mansioni di manutenzione</h3>${lst(m,'steps')}
-   <h3 style="margin-top:16px">Messa in sicurezza</h3>${lst(m,'safety_checks')}</details>`).join('');
+   <h3 style="margin-top:16px">Messa in sicurezza</h3>${lst(m,'safety_checks')}<button class="warn" style="width:100%;margin-top:16px" onclick="askDel('${m.id}')">Elimina macchinario</button></details>`).join('');
 }
 async function addMac(){
   const name=$('#nm').value.trim();if(!name)return toast('Inserisci il nome');
@@ -236,6 +246,109 @@ async function vLog(){
   $('#v').innerHTML=`<h3>Ultime manutenzioni</h3>`+(r.data.length?r.data.map(l=>`<div class="card"><div class="row"><b>${esc(l.machinery?.name)}</b><span class="pill ${l.has_anomaly?'blocked':'ok'}">${l.has_anomaly?esc(l.anomaly_type):'Nessuna anomalia'}</span></div>
   <div class="muted">${esc(l.operators?.name)} · ${dmy(l.completed_at)}</div>${l.notes?`<p style="margin:8px 0 0">${esc(l.notes)}</p>`:''}</div>`).join(''):`<div class="card muted">Nessuna manutenzione registrata.</div>`);
 }
+
+/* ---------- v2: equità, foto, calendario, confronto, notifiche ---------- */
+let unread=0,cm=new Date(),sel=null,autoDone='';cm.setDate(1);
+const ph=m=>m&&m.photo?`<img class="ph" src="${m.photo}" alt="${esc(m.name)}">`:'';
+/* Ordina gli operai: chi ha fatto la manutenzione da più tempo (o mai) viene per primo */
+function rank(W,logs,mid,excl=[],cnt={}){
+  const last={};
+  logs.filter(l=>l.machinery_id===mid).forEach(l=>{const t=+new Date(l.completed_at);if(!(last[l.operator_id]>t))last[l.operator_id]=t});
+  return W.filter(w=>!excl.includes(w.id)).sort((a,b)=>(last[a.id]||0)-(last[b.id]||0)||(cnt[a.id]||0)-(cnt[b.id]||0));
+}
+async function auto(){if(autoDone===today())return;if(!(await cfg()).on)return;autoDone=today();const d=date;date=today();await gen(true);date=d}
+async function notif(){
+  const r=await sb.from('maintenance_logs').select('*,operators(name),machinery(name)').eq('has_anomaly',true).eq('seen',false).order('completed_at',{ascending:false});
+  const L=r.data||[];unread=L.length;
+  const b=document.querySelector('nav button');if(b)b.textContent='Panoramica'+(unread?' ('+unread+')':'');
+  return unread?`<h3>Segnalazioni da leggere</h3>`+L.map(l=>`<div class="card" style="border-left:6px solid var(--red)"><b>${esc(l.machinery?.name)}</b> · ${esc(l.anomaly_type)}<div class="muted">${esc(l.operators?.name)} · ${dmy(l.completed_at)}</div>${l.notes?`<p style="margin:8px 0">${esc(l.notes)}</p>`:''}<button style="width:100%" onclick="seen('${l.id}')">Segna come letta</button></div>`).join(''):'';
+}
+async function seen(id){if(!fail(await sb.from('maintenance_logs').update({seen:true}).eq('id',id)))render()}
+setInterval(async()=>{
+  if(!sb||!me||me.role!=='admin')return;
+  const r=await sb.from('maintenance_logs').select('id',{count:'exact',head:true}).eq('has_anomaly',true).eq('seen',false);
+  const n=r.count||0;if(n>unread){toast('Nuova segnalazione da un operaio');unread=n}
+},30000);
+
+function setPhoto(id,inp){
+  const f=inp.files[0];if(!f)return;const img=new Image();
+  img.onload=async()=>{const s=Math.min(1,480/img.width),c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    if(!fail(await sb.from('machinery').update({photo:c.toDataURL('image/jpeg',.7)}).eq('id',id))){toast('Foto salvata');render()}};
+  img.src=URL.createObjectURL(f);
+}
+function askDel(id){modal(`<h3>Eliminare il macchinario?</h3><p class="muted">Verranno cancellati anche turni e storico collegati.</p><button class="warn" onclick="doDel('${id}')">Elimina</button><button class="ghost" style="color:var(--steel)" onclick="modal()">Annulla</button>`)}
+async function doDel(id){modal();if(!fail(await sb.from('machinery').delete().eq('id',id))){toast('Macchinario eliminato');render()}}
+
+async function vCal(){
+  const y=cm.getFullYear(),m=cm.getMonth();
+  const r=await sb.from('maintenance_logs').select('*,operators(name),machinery(name)').gte('completed_at',new Date(y,m,1).toISOString()).lt('completed_at',new Date(y,m+1,1).toISOString()).order('completed_at');
+  if(fail(r))return;
+  const by={};r.data.forEach(l=>{const k=new Date(l.completed_at).toLocaleDateString('sv-SE');(by[k]=by[k]||[]).push(l)});
+  const off=(new Date(y,m,1).getDay()+6)%7,n=new Date(y,m+1,0).getDate();
+  let c=['L','M','M','G','V','S','D'].map(x=>`<small class="muted" style="text-align:center">${x}</small>`).join('');
+  for(let i=0;i<off;i++)c+='<div></div>';
+  for(let d=1;d<=n;d++){const k=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`,L=by[k]||[];
+    c+=`<button class="day ${L.some(x=>x.has_anomaly)?'bad':''} ${sel===k?'sel':''}" onclick="sel='${k}';render()">${d}${L.length?`<small>${L.length}</small>`:''}</button>`}
+  $('#v').innerHTML=`<div class="row"><button class="ghost" style="color:var(--steel)" onclick="cm.setMonth(cm.getMonth()-1);render()">‹</button><h3>${cm.toLocaleDateString('it-IT',{month:'long',year:'numeric'})}</h3><button class="ghost" style="color:var(--steel)" onclick="cm.setMonth(cm.getMonth()+1);render()">›</button></div><div class="cal">${c}</div>`+
+  (sel&&by[sel]?by[sel].map(l=>`<div class="card"><div class="row"><b>${esc(l.machinery?.name)}</b><span class="pill ${l.has_anomaly?'blocked':'ok'}">${l.has_anomaly?esc(l.anomaly_type):'Regolare'}</span></div><div class="muted">${esc(l.operators?.name)} · ${dmy(l.completed_at)}</div>${l.notes?`<p style="margin:8px 0 0">${esc(l.notes)}</p>`:''}</div>`).join(''):`<p class="muted">Tocca un giorno con il numero verde o rosso per vedere le manutenzioni eseguite.</p>`);
+}
+async function vCmp(){
+  const [ms,lg,st]=await Promise.all([sb.from('machinery').select('*').order('name'),
+    sb.from('maintenance_logs').select('machinery_id,completed_at,operators(name)').order('completed_at',{ascending:false}),
+    sb.from('settings').select('value').eq('key','cycle_start').maybeSingle()]);
+  const last={};(lg.data||[]).forEach(l=>{if(!last[l.machinery_id])last[l.machinery_id]=l});
+  const s0=new Date(st.data?.value||today()),t=new Date(today()),diff=Math.round((t-s0)/864e5);
+  const nxt=f=>new Date(diff<0?+s0:+t+((f-diff%f)%f)*864e5).toLocaleDateString('it-IT');
+  $('#v').innerHTML=`<div class="tw"><table class="t"><tr><th>Macchina</th><th>Stato</th><th>Ogni</th><th>Step</th><th>Ultima</th><th>Prossima</th></tr>`+
+  (ms.data||[]).map(m=>{const l=last[m.id];return `<tr><td><b>${esc(m.name)}</b><div class="muted">${esc(m.code||'')}</div></td><td><span class="pill ${m.status}">${LBL[m.status]}</span></td><td>${m.frequency_days} gg</td><td>${m.steps.length} + ${m.safety_checks.length}</td><td>${l?dmy(l.completed_at)+'<div class="muted">'+esc(l.operators?.name)+'</div>':'—'}</td><td>${nxt(m.frequency_days)}</td></tr>`}).join('')+`</table></div>`;
+}
+
+/* ---------- v3: squadra, impostazioni, bacheca, modalità tablet ---------- */
+const KIOSK=new URLSearchParams(location.search).has('tablet');
+let idle;const bump=()=>{clearTimeout(idle);if(KIOSK&&me)idle=setTimeout(logout,120000)};
+['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump));
+
+async function cfg(){
+  const r=await sb.from('settings').select('*'),o={};(r.data||[]).forEach(x=>o[x.key]=x.value);
+  return {notify:o.notify_time||'12:00',start:o.start_time||'12:30',on:o.system_on==='1'};
+}
+const bn=C=>{
+  const p=A.filter(a=>a.status==='pending');if(!p.length)return '';
+  const hm=new Date().toTimeString().slice(0,5);
+  return hm>=C.notify
+    ?`<div class="card" style="border-left:6px solid var(--yel);background:#fff8dc"><b>Tocca a te: ${p.map(a=>esc(a.machinery.name)).join(', ')}</b><div>Orario consigliato per iniziare: <b>${esc(C.start)}</b></div></div>`
+    :`<p class="muted">Promemoria alle ${esc(C.notify)}. Inizio consigliato: ${esc(C.start)}.</p>`;
+};
+async function board(){
+  const [r,C]=await Promise.all([sb.from('assignments').select('status,operators(name),machinery(name)').eq('scheduled_date',today()).neq('status','skipped').order('created_at'),cfg()]);
+  modal(`<h3>Oggi tocca a</h3>`+((r.data||[]).length?r.data.map(a=>`<div class="li"><span><b>${esc(a.operators?.name)}</b> · ${esc(a.machinery?.name)}</span><span class="pill ${a.status}">${LBL[a.status]}</span></div>`).join(''):`<p class="muted">Nessuna manutenzione prevista oggi.</p>`)+`<p class="muted">Inizio consigliato: ${esc(C.start)}</p><button onclick="modal()">Chiudi</button>`);
+}
+async function vTeam(){
+  const [os,C]=await Promise.all([sb.from('operators').select('*').order('name'),cfg()]);
+  const W=(os.data||[]).filter(o=>o.role==='operaio');
+  $('#v').innerHTML=`<div class="card"><h3>Sistema</h3><p class="muted">${C.on?'Attivo: i turni vengono creati ogni giorno in automatico.':'Fermo: non viene creato nessun turno.'}</p>
+  <button class="${C.on?'warn':'go'}" style="width:100%" onclick="setSys(${C.on?0:1})">${C.on?'Ferma sistema':'Avvia sistema'}</button>
+  <label class="f">Promemoria agli operai alle</label><input type="time" value="${C.notify}" onchange="setCfg('notify_time',this.value)">
+  <label class="f">Orario consigliato per iniziare</label><input type="time" value="${C.start}" onchange="setCfg('start_time',this.value)"></div>
+  <div class="card"><h3>Nuovo operaio</h3><label class="f">Nome</label><input id="on"><label class="f">PIN (4 cifre)</label><input id="op" inputmode="numeric" maxlength="4"><button style="width:100%;margin-top:12px" onclick="addOp()">Aggiungi operaio</button></div>
+  <h3>Operai (${W.filter(o=>o.active).length} attivi)</h3>`+
+  W.map(o=>`<div class="card row"><div><b>${esc(o.name)}</b><div class="muted">PIN ${esc(o.pin)}${o.active?'':' · disattivato'}</div></div><div class="row g"><button class="ghost" style="color:var(--steel)" onclick="togOp('${o.id}',${!o.active})">${o.active?'Disattiva':'Riattiva'}</button><button class="x" onclick="askDelOp('${o.id}')">Elimina</button></div></div>`).join('');
+}
+async function setCfg(k,v){if(!fail(await sb.from('settings').upsert({key:k,value:v})))toast('Salvato')}
+async function setSys(v){if(fail(await sb.from('settings').upsert({key:'system_on',value:String(v)})))return;autoDone='';toast(v?'Sistema avviato':'Sistema fermato');render()}
+async function addOp(){
+  const name=$('#on').value.trim(),pin=$('#op').value.trim();
+  if(!name||!/^\d{4}$/.test(pin))return toast('Inserisci nome e PIN di 4 cifre');
+  if(!fail(await sb.from('operators').insert({name,pin}))){toast('Operaio aggiunto');render()}
+}
+async function togOp(id,active){
+  if(fail(await sb.from('operators').update({active}).eq('id',id)))return;
+  if(!active)await sb.from('assignments').delete().eq('operator_id',id).eq('status','pending').gte('scheduled_date',today());
+  autoDone='';toast(active?'Operaio riattivato':'Operaio disattivato: i suoi turni sono stati riassegnati');render();
+}
+function askDelOp(id){modal(`<h3>Eliminare l'operaio?</h3><p class="muted">Verranno cancellati anche i suoi turni e le sue manutenzioni nello storico. Per toglierlo dai turni senza perdere lo storico usa “Disattiva”.</p><button class="warn" onclick="doDelOp('${id}')">Elimina</button><button class="ghost" style="color:var(--steel)" onclick="modal()">Annulla</button>`)}
+async function doDelOp(id){modal();if(!fail(await sb.from('operators').delete().eq('id',id))){autoDone='';toast('Operaio eliminato');render()}}
 
 render();
 </script>
