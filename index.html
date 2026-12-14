@@ -70,7 +70,7 @@ label.f{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 <body>
 <div id="app"></div><div id="modal"></div><div id="toast"></div>
 <script>
-const SB_URL='https://ackdvnidnaddicumkvzz.supabase.co', SB_KEY='sb_publishable_eeKj11XwG08UPbnELGsqNA_VlVjpDnU';
+const SB_URL='INCOLLA_QUI_PROJECT_URL', SB_KEY='INCOLLA_QUI_ANON_KEY';
 const LIB_OK=typeof supabase!=='undefined', CONFIG_OK=LIB_OK&&!SB_URL.startsWith('INCOLLA');
 const sb=CONFIG_OK?supabase.createClient(SB_URL,SB_KEY):null;
 const app=document.getElementById('app');
@@ -82,11 +82,11 @@ const LBL={pending:'Da fare',completed:'Completata',skipped:'Saltata',ok:'Operat
 const OUT=['none','Usura / Taglio','Perdita / Fluidi','Serraggio / Sicurezza','Altro'];
 const SKIP=['Assente','Permesso','Urgenza'];
 let me=JSON.parse(sessionStorage.getItem('me')||'null'),tab='dash',run=null,A=[],M=[],date=today();
-
+ 
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2600)}
 function modal(h){const m=$('#modal');m.innerHTML=h?`<div class="sheet">${h}</div>`:'';m.className=h?'on':''}
 const fail=r=>{if(r&&r.error){toast('Errore: '+r.error.message);return true}return false};
-
+ 
 /* ---------- Accesso ---------- */
 async function login(){
   const pin=$('#pin').value.trim();
@@ -96,8 +96,8 @@ async function login(){
   me=data;sessionStorage.setItem('me',JSON.stringify(me));tab='dash';render();
 }
 function logout(){me=null;run=null;sessionStorage.clear();render()}
-const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v3</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
-
+const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v4</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
+ 
 function render(){
   if(!CONFIG_OK){
     app.innerHTML=`<div class="login"><h1>MANUTENTION</h1><p>${LIB_OK?'Inserisci URL e chiave anon di Supabase in cima al codice (SB_URL e SB_KEY), poi ricarica la pagina.':'Impossibile caricare la libreria Supabase. Controlla la connessione.'}</p></div>`;
@@ -112,7 +112,7 @@ function render(){
   }
   me.role==='admin'?admin():worker();
 }
-
+ 
 /* ---------- Operaio ---------- */
 async function worker(){
   if(run)return runView();
@@ -169,7 +169,7 @@ async function submit(){
   await sb.from('assignments').update({status:'completed'}).eq('id',a.id);
   run=null;toast('Manutenzione registrata');KIOSK?logout():render();
 }
-
+ 
 /* ---------- Amministratore ---------- */
 async function admin(){
   const tabs=[['dash','Panoramica'+(unread?' ('+unread+')':'')],['cal','Calendario'],['cmp','Confronto'],['turni','Turni'],['team','Squadra'],['mac','Macchine'],['log','Storico']];
@@ -189,14 +189,14 @@ async function vDash(){
   <h3>Macchine bloccate</h3>`+(bl.length?bl.map(m=>`<div class="card row"><div><b>${esc(m.name)}</b><div class="muted">${esc(m.code||'')}</div></div><button onclick="restore('${m.id}')">Segna operativa</button></div>`).join(''):`<div class="card muted">Nessuna macchina bloccata.</div>`);
 }
 async function restore(id){if(!fail(await sb.from('machinery').update({status:'ok'}).eq('id',id))){toast('Macchina ripristinata');render()}}
-
+ 
 async function vTurni(){
   const [st,as]=await Promise.all([
     sb.from('settings').select('value').eq('key','cycle_start').maybeSingle(),
     sb.from('assignments').select('*,operators(name),machinery(name,code)').eq('scheduled_date',date).order('created_at')]);
   const start=st.data?.value||date;
   $('#v').innerHTML=`<div class="card"><label class="f" style="margin-top:0">Data da pianificare</label><input type="date" value="${date}" onchange="date=this.value;render()">
-  <label class="f">Inizio ciclo di rotazione</label><input type="date" value="${start}" onchange="setStart(this.value)">
+  
   <button class="go" style="width:100%;margin-top:12px" onclick="gen()">Genera turni</button></div>
   <h3>Turni del ${new Date(date).toLocaleDateString('it-IT')}</h3>`+
   ((as.data||[]).length?as.data.map(a=>`<div class="card row"><div><b>${esc(a.machinery.name)}</b><div class="muted">${esc(a.operators.name)}${a.skip_reason?' · '+esc(a.skip_reason):''}</div></div><span class="pill ${a.status}">${LBL[a.status]}</span></div>`).join(''):`<div class="card muted">Nessun turno per questa data. Usa “Genera turni”.</div>`);
@@ -213,14 +213,14 @@ async function gen(silent){
   const diff=Math.round((new Date(date)-new Date(st.data?.value||date))/864e5),rows=[];
   const lg=(await sb.from('maintenance_logs').select('machinery_id,operator_id,completed_at')).data||[],cnt={};
   (ms.data||[]).forEach(m=>{
-    if(have.has(m.id)||diff<0||diff%m.frequency_days)return;
+    if(have.has(m.id)||!isDue(m,lg,date))return;
     const w=rank(W,lg,m.id,[],cnt)[0];cnt[w.id]=(cnt[w.id]||0)+1;
     rows.push({machinery_id:m.id,operator_id:w.id,scheduled_date:date});
   });
   if(rows.length){const e=await sb.from('assignments').insert(rows);if(e.error){if(!silent)fail(e);return}}
   if(!silent){toast(rows.length?rows.length+' turni creati':'Nessun nuovo turno dovuto');render()}
 }
-
+ 
 const lst=(m,f)=>m[f].map((t,i)=>`<div class="li"><span>${esc(t)}</span><button class="x" onclick="del('${m.id}','${f}',${i})" aria-label="Rimuovi">Rimuovi</button></div>`).join('')+
   `<div class="row g"><input id="n-${m.id}-${f}" placeholder="Nuova voce" style="flex:3"><button onclick="add('${m.id}','${f}')">Aggiungi</button></div>`;
 async function vMac(){
@@ -239,14 +239,14 @@ async function saveList(id,f){const m=M.find(x=>x.id===id);if(!fail(await sb.fro
 function add(id,f){const v=$(`#n-${id}-${f}`).value.trim();if(!v)return;M.find(x=>x.id===id)[f].push(v);saveList(id,f)}
 function del(id,f,i){M.find(x=>x.id===id)[f].splice(i,1);saveList(id,f)}
 async function setFreq(id,v){v=parseInt(v);if(!(v>0))return toast('Frequenza non valida');if(!fail(await sb.from('machinery').update({frequency_days:v}).eq('id',id)))toast('Frequenza salvata')}
-
+ 
 async function vLog(){
   const r=await sb.from('maintenance_logs').select('*,operators(name),machinery(name)').order('completed_at',{ascending:false}).limit(50);
   if(fail(r))return;
   $('#v').innerHTML=`<h3>Ultime manutenzioni</h3>`+(r.data.length?r.data.map(l=>`<div class="card"><div class="row"><b>${esc(l.machinery?.name)}</b><span class="pill ${l.has_anomaly?'blocked':'ok'}">${l.has_anomaly?esc(l.anomaly_type):'Nessuna anomalia'}</span></div>
   <div class="muted">${esc(l.operators?.name)} · ${dmy(l.completed_at)}</div>${l.notes?`<p style="margin:8px 0 0">${esc(l.notes)}</p>`:''}</div>`).join(''):`<div class="card muted">Nessuna manutenzione registrata.</div>`);
 }
-
+ 
 /* ---------- v2: equità, foto, calendario, confronto, notifiche ---------- */
 let unread=0,cm=new Date(),sel=null,autoDone='';cm.setDate(1);
 const ph=m=>m&&m.photo?`<img class="ph" src="${m.photo}" alt="${esc(m.name)}">`:'';
@@ -269,7 +269,7 @@ setInterval(async()=>{
   const r=await sb.from('maintenance_logs').select('id',{count:'exact',head:true}).eq('has_anomaly',true).eq('seen',false);
   const n=r.count||0;if(n>unread){toast('Nuova segnalazione da un operaio');unread=n}
 },30000);
-
+ 
 function setPhoto(id,inp){
   const f=inp.files[0];if(!f)return;const img=new Image();
   img.onload=async()=>{const s=Math.min(1,480/img.width),c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;
@@ -279,7 +279,7 @@ function setPhoto(id,inp){
 }
 function askDel(id){modal(`<h3>Eliminare il macchinario?</h3><p class="muted">Verranno cancellati anche turni e storico collegati.</p><button class="warn" onclick="doDel('${id}')">Elimina</button><button class="ghost" style="color:var(--steel)" onclick="modal()">Annulla</button>`)}
 async function doDel(id){modal();if(!fail(await sb.from('machinery').delete().eq('id',id))){toast('Macchinario eliminato');render()}}
-
+ 
 async function vCal(){
   const y=cm.getFullYear(),m=cm.getMonth();
   const r=await sb.from('maintenance_logs').select('*,operators(name),machinery(name)').gte('completed_at',new Date(y,m,1).toISOString()).lt('completed_at',new Date(y,m+1,1).toISOString()).order('completed_at');
@@ -299,16 +299,16 @@ async function vCmp(){
     sb.from('settings').select('value').eq('key','cycle_start').maybeSingle()]);
   const last={};(lg.data||[]).forEach(l=>{if(!last[l.machinery_id])last[l.machinery_id]=l});
   const s0=new Date(st.data?.value||today()),t=new Date(today()),diff=Math.round((t-s0)/864e5);
-  const nxt=f=>new Date(diff<0?+s0:+t+((f-diff%f)%f)*864e5).toLocaleDateString('it-IT');
+  const nxt=(m,l)=>l?new Date(+new Date(l.completed_at)+m.frequency_days*864e5).toLocaleDateString('it-IT'):'Subito';
   $('#v').innerHTML=`<div class="tw"><table class="t"><tr><th>Macchina</th><th>Stato</th><th>Ogni</th><th>Step</th><th>Ultima</th><th>Prossima</th></tr>`+
-  (ms.data||[]).map(m=>{const l=last[m.id];return `<tr><td><b>${esc(m.name)}</b><div class="muted">${esc(m.code||'')}</div></td><td><span class="pill ${m.status}">${LBL[m.status]}</span></td><td>${m.frequency_days} gg</td><td>${m.steps.length} + ${m.safety_checks.length}</td><td>${l?dmy(l.completed_at)+'<div class="muted">'+esc(l.operators?.name)+'</div>':'—'}</td><td>${nxt(m.frequency_days)}</td></tr>`}).join('')+`</table></div>`;
+  (ms.data||[]).map(m=>{const l=last[m.id];return `<tr><td><b>${esc(m.name)}</b><div class="muted">${esc(m.code||'')}</div></td><td><span class="pill ${m.status}">${LBL[m.status]}</span></td><td>${m.frequency_days} gg</td><td>${m.steps.length} + ${m.safety_checks.length}</td><td>${l?dmy(l.completed_at)+'<div class="muted">'+esc(l.operators?.name)+'</div>':'—'}</td><td>${nxt(m,l)}</td></tr>`}).join('')+`</table></div>`;
 }
-
+ 
 /* ---------- v3: squadra, impostazioni, bacheca, modalità tablet ---------- */
 const KIOSK=new URLSearchParams(location.search).has('tablet');
 let idle;const bump=()=>{clearTimeout(idle);if(KIOSK&&me)idle=setTimeout(logout,120000)};
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump));
-
+ 
 async function cfg(){
   const r=await sb.from('settings').select('*'),o={};(r.data||[]).forEach(x=>o[x.key]=x.value);
   return {notify:o.notify_time||'12:00',start:o.start_time||'12:30',on:o.system_on==='1'};
@@ -333,7 +333,7 @@ async function vTeam(){
   <label class="f">Orario consigliato per iniziare</label><input type="time" value="${C.start}" onchange="setCfg('start_time',this.value)"></div>
   <div class="card"><h3>Nuovo operaio</h3><label class="f">Nome</label><input id="on"><label class="f">PIN (4 cifre)</label><input id="op" inputmode="numeric" maxlength="4"><button style="width:100%;margin-top:12px" onclick="addOp()">Aggiungi operaio</button></div>
   <h3>Operai (${W.filter(o=>o.active).length} attivi)</h3>`+
-  W.map(o=>`<div class="card row"><div><b>${esc(o.name)}</b><div class="muted">PIN ${esc(o.pin)}${o.active?'':' · disattivato'}</div></div><div class="row g"><button class="ghost" style="color:var(--steel)" onclick="togOp('${o.id}',${!o.active})">${o.active?'Disattiva':'Riattiva'}</button><button class="x" onclick="askDelOp('${o.id}')">Elimina</button></div></div>`).join('');
+  W.map(o=>`<div class="card row"><div><b>${esc(o.name)}</b><div class="muted">PIN ${esc(o.pin)}${o.active?'':' · disattivato'}</div><div class="muted">${o.telegram_chat_id?'✅ Telegram collegato':'Telegram non collegato'}</div><button class="ghost" style="color:var(--steel);min-height:36px;padding:4px 10px;margin-top:6px" onclick="genCode('${o.id}')">${o.telegram_chat_id?'Ricollega Telegram':'Collega Telegram'}</button></div><div class="row g"><button class="ghost" style="color:var(--steel)" onclick="togOp('${o.id}',${!o.active})">${o.active?'Disattiva':'Riattiva'}</button><button class="x" onclick="askDelOp('${o.id}')">Elimina</button></div></div>`).join('');
 }
 async function setCfg(k,v){if(!fail(await sb.from('settings').upsert({key:k,value:v})))toast('Salvato')}
 async function setSys(v){if(fail(await sb.from('settings').upsert({key:'system_on',value:String(v)})))return;autoDone='';toast(v?'Sistema avviato':'Sistema fermato');render()}
@@ -349,8 +349,22 @@ async function togOp(id,active){
 }
 function askDelOp(id){modal(`<h3>Eliminare l'operaio?</h3><p class="muted">Verranno cancellati anche i suoi turni e le sue manutenzioni nello storico. Per toglierlo dai turni senza perdere lo storico usa “Disattiva”.</p><button class="warn" onclick="doDelOp('${id}')">Elimina</button><button class="ghost" style="color:var(--steel)" onclick="modal()">Annulla</button>`)}
 async function doDelOp(id){modal();if(!fail(await sb.from('operators').delete().eq('id',id))){autoDone='';toast('Operaio eliminato');render()}}
-
+ 
+/* ---------- v4: regola dei giorni e collegamento Telegram ---------- */
+const isDue=(m,lg,d)=>{
+  const l=lg.filter(x=>x.machinery_id===m.id).map(x=>+new Date(x.completed_at));
+  if(!l.length)return true;
+  const last=new Date(Math.max(...l)).toLocaleDateString('sv-SE');
+  return Math.round((new Date(d)-new Date(last))/864e5)>=m.frequency_days;
+};
+async function genCode(id){
+  const c=String(Math.floor(100000+Math.random()*900000));
+  if(fail(await sb.from('operators').update({link_code:c}).eq('id',id)))return;
+  modal(`<h3>Codice di collegamento</h3><p style="font:700 40px/1 'Barlow Semi Condensed',sans-serif;letter-spacing:6px;text-align:center">${c}</p><p class="muted">L'operaio apre Telegram, cerca il bot di MANUTENTION e gli scrive questo codice. Poi ricarica l'elenco per vedere il collegamento.</p><button onclick="modal();render()">Chiudi</button>`);
+}
+ 
 render();
 </script>
 </body>
 </html>
+ 
