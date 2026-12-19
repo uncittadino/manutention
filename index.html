@@ -64,6 +64,7 @@ label.f{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 .day small{font-size:11px;background:var(--grn);color:#fff;border-radius:99px;padding:0 7px}.day.bad small{background:var(--red)}.day.sel{outline:3px solid var(--yel)}
 .ph{width:100%;max-height:170px;object-fit:cover;border-radius:8px;margin:0 0 10px}
 .tw{overflow-x:auto}table.t{width:100%;border-collapse:collapse;font-size:14px}.t td,.t th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.li input{flex:1}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
@@ -82,11 +83,11 @@ const LBL={pending:'Da fare',completed:'Completata',skipped:'Saltata',ok:'Operat
 const OUT=['none','Usura / Taglio','Perdita / Fluidi','Serraggio / Sicurezza','Altro'];
 const SKIP=['Assente','Permesso','Urgenza'];
 let me=JSON.parse(sessionStorage.getItem('me')||'null'),tab='dash',run=null,A=[],M=[],date=today();
- 
+
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2600)}
 function modal(h){const m=$('#modal');m.innerHTML=h?`<div class="sheet">${h}</div>`:'';m.className=h?'on':''}
 const fail=r=>{if(r&&r.error){toast('Errore: '+r.error.message);return true}return false};
- 
+
 /* ---------- Accesso ---------- */
 async function login(){
   const pin=$('#pin').value.trim();
@@ -96,8 +97,8 @@ async function login(){
   me=data;sessionStorage.setItem('me',JSON.stringify(me));tab='dash';render();
 }
 function logout(){me=null;run=null;sessionStorage.clear();render()}
-const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v4</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
- 
+const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v5</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
+
 function render(){
   if(!CONFIG_OK){
     app.innerHTML=`<div class="login"><h1>MANUTENTION</h1><p>${LIB_OK?'Inserisci URL e chiave anon di Supabase in cima al codice (SB_URL e SB_KEY), poi ricarica la pagina.':'Impossibile caricare la libreria Supabase. Controlla la connessione.'}</p></div>`;
@@ -112,13 +113,13 @@ function render(){
   }
   me.role==='admin'?admin():worker();
 }
- 
+
 /* ---------- Operaio ---------- */
 async function worker(){
   if(run)return runView();
   await auto();
   const r=await sb.from('assignments').select('*,machinery(*)').eq('operator_id',me.id).eq('scheduled_date',today()).order('created_at');
-  if(fail(r))return;A=r.data;const C=await cfg();
+  if(fail(r))return;A=r.data.filter(a=>a.skip_reason!==ANN);const C=await cfg();
   const dt=new Date().toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
   app.innerHTML=hdr()+`<main><h2>Le mie manutenzioni</h2><p class="muted">${dt}</p>${bn(C)}`+
   (A.length?A.map(a=>`<div class="card">${ph(a.machinery)}<div class="row"><div><b>${esc(a.machinery.name)}</b><div class="muted">${esc(a.machinery.code||'')}</div></div><span class="pill ${a.status}">${LBL[a.status]}</span></div>`+
@@ -169,7 +170,7 @@ async function submit(){
   await sb.from('assignments').update({status:'completed'}).eq('id',a.id);
   run=null;toast('Manutenzione registrata');KIOSK?logout():render();
 }
- 
+
 /* ---------- Amministratore ---------- */
 async function admin(){
   const tabs=[['dash','Panoramica'+(unread?' ('+unread+')':'')],['cal','Calendario'],['cmp','Confronto'],['turni','Turni'],['team','Squadra'],['mac','Macchine'],['log','Storico']];
@@ -189,17 +190,17 @@ async function vDash(){
   <h3>Macchine bloccate</h3>`+(bl.length?bl.map(m=>`<div class="card row"><div><b>${esc(m.name)}</b><div class="muted">${esc(m.code||'')}</div></div><button onclick="restore('${m.id}')">Segna operativa</button></div>`).join(''):`<div class="card muted">Nessuna macchina bloccata.</div>`);
 }
 async function restore(id){if(!fail(await sb.from('machinery').update({status:'ok'}).eq('id',id))){toast('Macchina ripristinata');render()}}
- 
+
 async function vTurni(){
   const [st,as]=await Promise.all([
     sb.from('settings').select('value').eq('key','cycle_start').maybeSingle(),
     sb.from('assignments').select('*,operators(name),machinery(name,code)').eq('scheduled_date',date).order('created_at')]);
-  const start=st.data?.value||date;
+  const start=st.data?.value||date,TL=(as.data||[]).filter(a=>a.skip_reason!==ANN);
   $('#v').innerHTML=`<div class="card"><label class="f" style="margin-top:0">Data da pianificare</label><input type="date" value="${date}" onchange="date=this.value;render()">
   
-  <button class="go" style="width:100%;margin-top:12px" onclick="gen()">Genera turni</button></div>
+  <button class="go" style="width:100%;margin-top:12px" onclick="gen()">Genera turni</button><button class="ghost" style="width:100%;margin-top:8px;color:var(--steel)" onclick="askDelAll()">Annulla tutti i turni da fare</button></div>
   <h3>Turni del ${new Date(date).toLocaleDateString('it-IT')}</h3>`+
-  ((as.data||[]).length?as.data.map(a=>`<div class="card row"><div><b>${esc(a.machinery.name)}</b><div class="muted">${esc(a.operators.name)}${a.skip_reason?' · '+esc(a.skip_reason):''}</div></div><span class="pill ${a.status}">${LBL[a.status]}</span></div>`).join(''):`<div class="card muted">Nessun turno per questa data. Usa “Genera turni”.</div>`);
+  (TL.length?TL.map(a=>`<div class="card row"><div><b>${esc(a.machinery.name)}</b><div class="muted">${esc(a.operators.name)}${a.skip_reason?' · '+esc(a.skip_reason):''}</div></div><div style="text-align:right"><span class="pill ${a.status}">${LBL[a.status]}</span><br><button class="x" onclick="askDelT('${a.id}','${a.status}')">Elimina</button></div></div>`).join(''):`<div class="card muted">Nessun turno per questa data. Usa “Genera turni”.</div>`);
 }
 async function setStart(v){if(!fail(await sb.from('settings').upsert({key:'cycle_start',value:v})))toast('Inizio ciclo salvato')}
 async function gen(silent){
@@ -220,33 +221,33 @@ async function gen(silent){
   if(rows.length){const e=await sb.from('assignments').insert(rows);if(e.error){if(!silent)fail(e);return}}
   if(!silent){toast(rows.length?rows.length+' turni creati':'Nessun nuovo turno dovuto');render()}
 }
- 
-const lst=(m,f)=>m[f].map((t,i)=>`<div class="li"><span>${esc(t)}</span><button class="x" onclick="del('${m.id}','${f}',${i})" aria-label="Rimuovi">Rimuovi</button></div>`).join('')+
-  `<div class="row g"><input id="n-${m.id}-${f}" placeholder="Nuova voce" style="flex:3"><button onclick="add('${m.id}','${f}')">Aggiungi</button></div>`;
+
+const lst=(m,f)=>m[f].map((t,i)=>`<div class="li"><input value="${esc(t)}" onchange="ed('${m.id}','${f}',${i},this.value)"><button class="x" onclick="del('${m.id}','${f}',${i})">Elimina</button></div>`).join('')+`<div class="row g"><input id="n-${m.id}-${f}" placeholder="Nuova voce, poi Invio" style="flex:3" onkeydown="if(event.key==='Enter')add('${m.id}','${f}')"><button onclick="add('${m.id}','${f}')">Aggiungi</button></div>`;
 async function vMac(){
   const r=await sb.from('machinery').select('*').order('name');if(fail(r))return;M=r.data;
   $('#v').innerHTML=`<div class="card"><h3>Nuovo macchinario</h3><label class="f">Nome</label><input id="nm"><label class="f">Codice</label><input id="nc"><button style="width:100%;margin-top:12px" onclick="addMac()">Aggiungi macchinario</button></div>`+
-  M.map(m=>`<details class="card"><summary><b>${esc(m.name)}</b> <span class="muted">${esc(m.code||'')} · ogni ${m.frequency_days} gg</span></summary>
-   ${ph(m)}<input type="file" accept="image/*" onchange="setPhoto('${m.id}',this)"><label class="f">Frequenza (giorni)</label><input type="number" min="1" value="${m.frequency_days}" onchange="setFreq('${m.id}',this.value)">
+  M.map(m=>`<details class="card" ${openM.has(m.id)?'open':''} ontoggle="togM('${m.id}',this.open)"><summary><b>${esc(m.name)}</b> <span class="muted">${esc(m.code||'')} · ogni ${m.frequency_days} gg</span></summary>
+   <label class="f">Nome</label><input value="${esc(m.name)}" onchange="setF('${m.id}','name',this.value)"><label class="f">Codice</label><input value="${esc(m.code||'')}" onchange="setF('${m.id}','code',this.value)">${ph(m)}<label class="f">Foto</label><input type="file" accept="image/*" onchange="setPhoto('${m.id}',this)"><label class="f">Frequenza (giorni)</label><input type="number" min="1" value="${m.frequency_days}" onchange="setFreq('${m.id}',this.value)">
    <h3 style="margin-top:16px">Mansioni di manutenzione</h3>${lst(m,'steps')}
    <h3 style="margin-top:16px">Messa in sicurezza</h3>${lst(m,'safety_checks')}<button class="warn" style="width:100%;margin-top:16px" onclick="askDel('${m.id}')">Elimina macchinario</button></details>`).join('');
 }
 async function addMac(){
   const name=$('#nm').value.trim();if(!name)return toast('Inserisci il nome');
-  if(!fail(await sb.from('machinery').insert({name,code:$('#nc').value.trim()||null}))){toast('Macchinario aggiunto');render()}
+  const r=await sb.from('machinery').insert({name,code:$('#nc').value.trim()||null}).select().single();
+  if(!fail(r)){openM.add(r.data.id);toast('Macchinario aggiunto');vMac()}
 }
-async function saveList(id,f){const m=M.find(x=>x.id===id);if(!fail(await sb.from('machinery').update({[f]:m[f]}).eq('id',id)))render()}
-function add(id,f){const v=$(`#n-${id}-${f}`).value.trim();if(!v)return;M.find(x=>x.id===id)[f].push(v);saveList(id,f)}
+async function saveList(id,f,foc){const m=M.find(x=>x.id===id);if(!fail(await sb.from('machinery').update({[f]:m[f]}).eq('id',id))){await vMac();if(foc){const e=$('#n-'+id+'-'+f);if(e)e.focus()}}}
+function add(id,f){const v=$(`#n-${id}-${f}`).value.trim();if(!v)return;M.find(x=>x.id===id)[f].push(v);saveList(id,f,true)}
 function del(id,f,i){M.find(x=>x.id===id)[f].splice(i,1);saveList(id,f)}
-async function setFreq(id,v){v=parseInt(v);if(!(v>0))return toast('Frequenza non valida');if(!fail(await sb.from('machinery').update({frequency_days:v}).eq('id',id)))toast('Frequenza salvata')}
- 
+async function setFreq(id,v){v=parseInt(v);if(!(v>0))return toast('Frequenza non valida');if(!fail(await sb.from('machinery').update({frequency_days:v}).eq('id',id))){toast('Frequenza salvata');vMac()}}
+
 async function vLog(){
   const r=await sb.from('maintenance_logs').select('*,operators(name),machinery(name)').order('completed_at',{ascending:false}).limit(50);
   if(fail(r))return;
   $('#v').innerHTML=`<h3>Ultime manutenzioni</h3>`+(r.data.length?r.data.map(l=>`<div class="card"><div class="row"><b>${esc(l.machinery?.name)}</b><span class="pill ${l.has_anomaly?'blocked':'ok'}">${l.has_anomaly?esc(l.anomaly_type):'Nessuna anomalia'}</span></div>
   <div class="muted">${esc(l.operators?.name)} · ${dmy(l.completed_at)}</div>${l.notes?`<p style="margin:8px 0 0">${esc(l.notes)}</p>`:''}</div>`).join(''):`<div class="card muted">Nessuna manutenzione registrata.</div>`);
 }
- 
+
 /* ---------- v2: equità, foto, calendario, confronto, notifiche ---------- */
 let unread=0,cm=new Date(),sel=null,autoDone='';cm.setDate(1);
 const ph=m=>m&&m.photo?`<img class="ph" src="${m.photo}" alt="${esc(m.name)}">`:'';
@@ -269,7 +270,7 @@ setInterval(async()=>{
   const r=await sb.from('maintenance_logs').select('id',{count:'exact',head:true}).eq('has_anomaly',true).eq('seen',false);
   const n=r.count||0;if(n>unread){toast('Nuova segnalazione da un operaio');unread=n}
 },30000);
- 
+
 function setPhoto(id,inp){
   const f=inp.files[0];if(!f)return;const img=new Image();
   img.onload=async()=>{const s=Math.min(1,480/img.width),c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;
@@ -279,7 +280,7 @@ function setPhoto(id,inp){
 }
 function askDel(id){modal(`<h3>Eliminare il macchinario?</h3><p class="muted">Verranno cancellati anche turni e storico collegati.</p><button class="warn" onclick="doDel('${id}')">Elimina</button><button class="ghost" style="color:var(--steel)" onclick="modal()">Annulla</button>`)}
 async function doDel(id){modal();if(!fail(await sb.from('machinery').delete().eq('id',id))){toast('Macchinario eliminato');render()}}
- 
+
 async function vCal(){
   const y=cm.getFullYear(),m=cm.getMonth();
   const r=await sb.from('maintenance_logs').select('*,operators(name),machinery(name)').gte('completed_at',new Date(y,m,1).toISOString()).lt('completed_at',new Date(y,m+1,1).toISOString()).order('completed_at');
@@ -303,12 +304,12 @@ async function vCmp(){
   $('#v').innerHTML=`<div class="tw"><table class="t"><tr><th>Macchina</th><th>Stato</th><th>Ogni</th><th>Step</th><th>Ultima</th><th>Prossima</th></tr>`+
   (ms.data||[]).map(m=>{const l=last[m.id];return `<tr><td><b>${esc(m.name)}</b><div class="muted">${esc(m.code||'')}</div></td><td><span class="pill ${m.status}">${LBL[m.status]}</span></td><td>${m.frequency_days} gg</td><td>${m.steps.length} + ${m.safety_checks.length}</td><td>${l?dmy(l.completed_at)+'<div class="muted">'+esc(l.operators?.name)+'</div>':'—'}</td><td>${nxt(m,l)}</td></tr>`}).join('')+`</table></div>`;
 }
- 
+
 /* ---------- v3: squadra, impostazioni, bacheca, modalità tablet ---------- */
 const KIOSK=new URLSearchParams(location.search).has('tablet');
 let idle;const bump=()=>{clearTimeout(idle);if(KIOSK&&me)idle=setTimeout(logout,120000)};
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump));
- 
+
 async function cfg(){
   const r=await sb.from('settings').select('*'),o={};(r.data||[]).forEach(x=>o[x.key]=x.value);
   return {notify:o.notify_time||'12:00',start:o.start_time||'12:30',on:o.system_on==='1'};
@@ -349,7 +350,7 @@ async function togOp(id,active){
 }
 function askDelOp(id){modal(`<h3>Eliminare l'operaio?</h3><p class="muted">Verranno cancellati anche i suoi turni e le sue manutenzioni nello storico. Per toglierlo dai turni senza perdere lo storico usa “Disattiva”.</p><button class="warn" onclick="doDelOp('${id}')">Elimina</button><button class="ghost" style="color:var(--steel)" onclick="modal()">Annulla</button>`)}
 async function doDelOp(id){modal();if(!fail(await sb.from('operators').delete().eq('id',id))){autoDone='';toast('Operaio eliminato');render()}}
- 
+
 /* ---------- v4: regola dei giorni e collegamento Telegram ---------- */
 const isDue=(m,lg,d)=>{
   const l=lg.filter(x=>x.machinery_id===m.id).map(x=>+new Date(x.completed_at));
@@ -362,9 +363,34 @@ async function genCode(id){
   if(fail(await sb.from('operators').update({link_code:c}).eq('id',id)))return;
   modal(`<h3>Codice di collegamento</h3><p style="font:700 40px/1 'Barlow Semi Condensed',sans-serif;letter-spacing:6px;text-align:center">${c}</p><p class="muted">L'operaio apre Telegram, cerca il bot di MANUTENTION e gli scrive questo codice. Poi ricarica l'elenco per vedere il collegamento.</p><button onclick="modal();render()">Chiudi</button>`);
 }
- 
+
+/* ---------- v5: modifica continua, turni eliminabili ---------- */
+const openM=new Set(),togM=(id,o)=>{o?openM.add(id):openM.delete(id)};
+const ANN="Annullato dall'amministratore";
+async function ed(id,f,i,v){
+  v=v.trim();if(!v){toast('Il testo non può essere vuoto');return vMac()}
+  const m=M.find(x=>x.id===id);m[f][i]=v;
+  if(!fail(await sb.from('machinery').update({[f]:m[f]}).eq('id',id)))toast('Salvato');
+}
+async function setF(id,k,v){
+  v=v.trim();if(k==='name'&&!v){toast('Il nome non può essere vuoto');return vMac()}
+  if(!fail(await sb.from('machinery').update({[k]:v||null}).eq('id',id))){toast('Salvato');vMac()}
+}
+function askDelT(id,st){modal(st==='pending'
+  ?`<h3>Annullare questo turno?</h3><p class="muted">Il turno sparisce per oggi. La manutenzione resta da fare e tornerà assegnata nei giorni seguenti.</p><button class="warn" onclick="doDelT('${id}','${st}')">Annulla il turno</button><button class="ghost" style="color:var(--steel)" onclick="modal()">Indietro</button>`
+  :`<h3>Eliminare questo turno?</h3><p class="muted">Viene tolto dall'elenco dei turni. Lo storico delle manutenzioni eseguite resta.</p><button class="warn" onclick="doDelT('${id}','${st}')">Elimina</button><button class="ghost" style="color:var(--steel)" onclick="modal()">Indietro</button>`)}
+async function doDelT(id,st){
+  modal();
+  const r=st==='pending'?await sb.from('assignments').update({status:'skipped',skip_reason:ANN}).eq('id',id):await sb.from('assignments').delete().eq('id',id);
+  if(!fail(r)){toast(st==='pending'?'Turno annullato':'Turno eliminato');vTurni()}
+}
+function askDelAll(){modal(`<h3>Annullare tutti i turni da fare?</h3><p class="muted">Vale per la data scelta. Le manutenzioni già eseguite non vengono toccate.</p><button class="warn" onclick="doDelAll()">Annulla i turni</button><button class="ghost" style="color:var(--steel)" onclick="modal()">Indietro</button>`)}
+async function doDelAll(){
+  modal();
+  if(!fail(await sb.from('assignments').update({status:'skipped',skip_reason:ANN}).eq('scheduled_date',date).eq('status','pending'))){toast('Turni annullati');vTurni()}
+}
+
 render();
 </script>
 </body>
 </html>
- 
