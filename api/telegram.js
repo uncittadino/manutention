@@ -82,6 +82,29 @@ async function notifica() {
   return 'ok ' + (r.data || []).length;
 }
 
+// Avviso all'amministratore: manutenzione completata o segnalazione. Si invia una sola volta per ogni manutenzione.
+async function avvisaFine(id) {
+  const { data: l } = await sb.from('maintenance_logs')
+    .select('id, has_anomaly, anomaly_type, notes, admin_notified_at, machinery(name), operators(name)').eq('id', id).maybeSingle();
+  if (!l || l.admin_notified_at) return 'gia inviato';
+  const { data: ad } = await sb.from('operators').select('telegram_chat_id').eq('role', 'admin').not('telegram_chat_id', 'is', null);
+  if (!(ad || []).length) return 'nessun amministratore collegato';
+  const { data: claim } = await sb.from('maintenance_logs').update({ admin_notified_at: new Date().toISOString() })
+    .eq('id', id).is('admin_notified_at', null).select('id');
+  if (!(claim || []).length) return 'gia inviato';
+  const nome = l.machinery ? l.machinery.name : 'macchinario', chi = l.operators ? l.operators.name : 'operaio';
+  const testo = l.has_anomaly
+    ? `⚠️ Segnalazione su ${nome}\nOperaio: ${chi}\nProblema: ${l.anomaly_type}${l.notes ? '\nNote: ' + l.notes : ''}`
+    : `✅ Manutenzione completata: ${nome}\nOperaio: ${chi}${l.notes ? '\nNote: ' + l.notes : ''}`;
+  for (const a of ad) await tg('sendMessage', { chat_id: a.telegram_chat_id, text: testo });
+  return 'inviato';
+}
+async function avvisiPendenti() {
+  const da = new Date(Date.now() - 2 * 864e5).toISOString();
+  const { data } = await sb.from('maintenance_logs').select('id').is('admin_notified_at', null).gte('completed_at', da);
+  for (const l of data || []) await avvisaFine(l.id);
+}
+
 async function onCallback(cb) {
   const [k, id, n] = (cb.data || '').split(':');
   const chat = cb.message.chat.id, mid = cb.message.message_id;
@@ -136,7 +159,8 @@ module.exports = async (req, res) => {
       if (u.callback_query) await onCallback(u.callback_query); else if (u.message) await onMessage(u.message);
       return res.status(200).send('ok');
     }
-    if (cs && req.headers.authorization === 'Bearer ' + cs) return res.status(200).send(await notifica());
+    if (cs && req.headers.authorization === 'Bearer ' + cs) { await avvisiPendenti(); return res.status(200).send(await notifica()); }
+    if (req.query && /^[0-9a-f-]{36}$/i.test(req.query.fine || '')) return res.status(200).send(await avvisaFine(req.query.fine));
     return res.status(401).send('non autorizzato');
   } catch (e) {
     console.error(e);
