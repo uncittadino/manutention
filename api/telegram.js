@@ -116,9 +116,11 @@ async function onCallback(cb) {
 async function onMessage(m) {
   const chat = m.chat.id, code = (m.text || '').replace('/start', '').trim();
   if (/^\d{6}$/.test(code)) {
-    const { data: op } = await sb.from('operators').select('id,name').eq('link_code', code).maybeSingle();
+    const { data: op, error } = await sb.from('operators').select('id,name').eq('link_code', code).maybeSingle();
+    if (error) return tg('sendMessage', { chat_id: chat, text: 'Errore del database: ' + (error.message || JSON.stringify(error)) });
     if (op) {
-      await sb.from('operators').update({ telegram_chat_id: chat, link_code: null }).eq('id', op.id);
+      const { error: e2 } = await sb.from('operators').update({ telegram_chat_id: chat, link_code: null }).eq('id', op.id);
+      if (e2) return tg('sendMessage', { chat_id: chat, text: 'Errore del database: ' + (e2.message || JSON.stringify(e2)) });
       return tg('sendMessage', { chat_id: chat, text: `✅ Collegato, ${op.name}. Qui riceverai la manutenzione assegnata.` });
     }
     return tg('sendMessage', { chat_id: chat, text: "Codice non valido o scaduto. Chiedi un nuovo codice all'amministratore." });
