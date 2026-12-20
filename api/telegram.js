@@ -14,6 +14,28 @@ const adesso = () => {
   return { data: s.slice(0, 10), ora: s.slice(11, 16) };
 };
 
+// ---- Giorni lavorativi: esclude domeniche, sabato (se non si lavora), festività nazionali e chiusure dell'azienda ----
+function pasqua(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+    g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+    l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+    mese = Math.floor((h + l - 7 * m + 114) / 31), giorno = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(Date.UTC(y, mese - 1, giorno));
+}
+const FESTE_FISSE = ['01-01', '01-06', '04-25', '05-01', '06-02', '08-15', '11-01', '12-08', '12-25', '12-26'];
+function festivo(d) { // d = 'AAAA-MM-GG'
+  if (FESTE_FISSE.includes(d.slice(5))) return true;
+  const pasquetta = new Date(+pasqua(+d.slice(0, 4)) + 864e5).toISOString().slice(0, 10);
+  return d === pasquetta;
+}
+function lavorativo(d, sabato, chiusure) {
+  const g = new Date(d + 'T12:00:00Z').getUTCDay(); // 0 domenica, 6 sabato
+  if (g === 0 || (g === 6 && !sabato) || festivo(d)) return false;
+  const m = d.slice(5);
+  return !(chiusure || []).some(([a, b, r]) => r ? (a <= b ? (m >= a && m <= b) : (m >= a || m <= b)) : (d >= a && d <= b));
+}
+const chiusureDa = s => { try { return JSON.parse(s.closures || '[]'); } catch (e) { return []; } };
+
 async function impostazioni() {
   const { data } = await sb.from('settings').select('*');
   const o = {}; (data || []).forEach(x => { o[x.key] = x.value; });
@@ -74,6 +96,7 @@ async function invio(a, s) {
 async function notifica() {
   const { data, ora } = adesso(), s = await impostazioni();
   if (s.system_on !== '1') return 'sistema fermo';
+  if (!lavorativo(data, s.work_saturday === '1', chiusureDa(s))) return 'giorno non lavorativo';
   if (ora < (s.notify_time || '12:00')) return 'non ancora ora';
   await genera(data);
   const r = await sb.from('assignments').select('id, machinery(name), operators(name, telegram_chat_id)')
@@ -169,3 +192,5 @@ module.exports = async (req, res) => {
 };
 module.exports.classifica = classifica;
 module.exports.dovuta = dovuta;
+module.exports.lavorativo = lavorativo;
+module.exports.notifica = notifica;
