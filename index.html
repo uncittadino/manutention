@@ -97,7 +97,7 @@ async function login(){
   me=data;sessionStorage.setItem('me',JSON.stringify(me));tab='dash';render();
 }
 function logout(){me=null;run=null;sessionStorage.clear();render()}
-const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v6</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
+const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v7</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
 
 function render(){
   if(!CONFIG_OK){
@@ -206,6 +206,7 @@ async function vTurni(){
 }
 async function setStart(v){if(!fail(await sb.from('settings').upsert({key:'cycle_start',value:v})))toast('Inizio ciclo salvato')}
 async function gen(silent){
+  const C0=await cfg();if(!lavorativo(date,C0.sat,C0.closures)){if(!silent)toast('Giorno non lavorativo: nessun turno da creare');return}
   const [ms,ws,st,ex]=await Promise.all([
     sb.from('machinery').select('*').order('name'),
     sb.from('operators').select('id').eq('role','operaio').eq('active',true).order('name'),
@@ -319,7 +320,7 @@ let idle;const bump=()=>{clearTimeout(idle);if(KIOSK&&me)idle=setTimeout(logout,
 
 async function cfg(){
   const r=await sb.from('settings').select('*'),o={};(r.data||[]).forEach(x=>o[x.key]=x.value);
-  return {notify:o.notify_time||'12:00',start:o.start_time||'12:30',on:o.system_on==='1'};
+  return {notify:o.notify_time||'12:00',start:o.start_time||'12:30',on:o.system_on==='1',sat:o.work_saturday==='1',closures:(()=>{try{return JSON.parse(o.closures||'[]')}catch(e){return[]}})()};
 }
 const bn=C=>{
   const p=A.filter(a=>a.status==='pending');if(!p.length)return '';
@@ -340,7 +341,7 @@ async function vTeam(){
   <label class="f">Promemoria agli operai alle</label><input type="time" value="${C.notify}" onchange="setCfg('notify_time',this.value)">
   <label class="f">Orario consigliato per iniziare</label><input type="time" value="${C.start}" onchange="setCfg('start_time',this.value)"></div>
   <div class="card"><h3>Nuovo operaio</h3><label class="f">Nome</label><input id="on"><label class="f">PIN (4 cifre)</label><input id="op" inputmode="numeric" maxlength="4"><button style="width:100%;margin-top:12px" onclick="addOp()">Aggiungi operaio</button></div>
-  ${adminCard(os.data)}<h3>Operai (${W.filter(o=>o.active).length} attivi)</h3>`+
+  ${giorniCard(C)}${adminCard(os.data)}<h3>Operai (${W.filter(o=>o.active).length} attivi)</h3>`+
   W.map(o=>`<div class="card row"><div><b>${esc(o.name)}</b><div class="muted">PIN ${esc(o.pin)}${o.active?'':' · disattivato'}</div><div class="muted">${o.telegram_chat_id?'✅ Telegram collegato':'Telegram non collegato'}</div><button class="ghost" style="color:var(--steel);min-height:36px;padding:4px 10px;margin-top:6px" onclick="genCode('${o.id}')">${o.telegram_chat_id?'Ricollega Telegram':'Collega Telegram'}</button></div><div class="row g"><button class="ghost" style="color:var(--steel)" onclick="togOp('${o.id}',${!o.active})">${o.active?'Disattiva':'Riattiva'}</button><button class="x" onclick="askDelOp('${o.id}')">Elimina</button></div></div>`).join('');
 }
 async function setCfg(k,v){if(!fail(await sb.from('settings').upsert({key:k,value:v})))toast('Salvato')}
@@ -406,6 +407,42 @@ async function loadBoard(){
   el.innerHTML=`<h3 style="margin-top:24px">Oggi tocca a</h3>`+((r.data||[]).length?r.data.map(a=>`<div class="li"><span><b>${esc(a.operators?.name)}</b> · ${esc(a.machinery?.name)}</span><span class="pill ${a.status}">${LBL[a.status]}</span></div>`).join(''):`<p class="muted">Nessuna manutenzione prevista oggi.</p>`)+`<p class="muted">Inizio consigliato: ${esc(C.start)}</p>`;
 }
 setInterval(()=>{if(KIOSK&&!me&&CONFIG_OK)loadBoard()},60000);
+
+/* ---------- v7: giorni lavorativi ---------- */
+function pasqua(y){
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mese=Math.floor((h+l-7*m+114)/31),giorno=((h+l-7*m+114)%31)+1;
+  return new Date(Date.UTC(y,mese-1,giorno));
+}
+const FESTE_FISSE=['01-01','01-06','04-25','05-01','06-02','08-15','11-01','12-08','12-25','12-26'];
+function festivo(d){
+  if(FESTE_FISSE.includes(d.slice(5)))return true;
+  return d===new Date(+pasqua(+d.slice(0,4))+864e5).toISOString().slice(0,10);
+}
+function lavorativo(d,sabato,chiusure){
+  const g=new Date(d+'T12:00:00Z').getUTCDay();
+  if(g===0||(g===6&&!sabato)||festivo(d))return false;
+  const m=d.slice(5);
+  return !(chiusure||[]).some(([a,b,r])=>r?(a<=b?(m>=a&&m<=b):(m>=a||m<=b)):(d>=a&&d<=b));
+}
+const giorniCard=C=>{
+  const ok=lavorativo(today(),C.sat,C.closures);
+  const f=(x,r)=>r?x.split('-').reverse().join('/'):new Date(x+'T12:00:00').toLocaleDateString('it-IT');
+  const fmt=([a,b,r])=>(a===b?f(a,r):f(a,r)+' – '+f(b,r))+(r?' (ogni anno)':'');
+  return `<div class="card"><h3>Giorni di lavoro</h3><p class="muted">Oggi: ${ok?'giorno lavorativo':'giorno non lavorativo'}. Domeniche e festività nazionali (Capodanno, Epifania, Pasquetta, 25 aprile, 1 maggio, 2 giugno, Ferragosto, Ognissanti, Immacolata, Natale, Santo Stefano) sono già escluse. Pasqua si calcola da sola ogni anno.</p>
+  <label class="f">Lavorate il sabato?</label><select onchange="setCfg('work_saturday',this.value).then(render)"><option value="0" ${C.sat?'':'selected'}>No</option><option value="1" ${C.sat?'selected':''}>Sì</option></select>
+  <h3 style="margin-top:16px">Chiusure dell'azienda</h3>`+
+  (C.closures.length?C.closures.map((x,i)=>`<div class="li"><span>${fmt(x)}</span><button class="x" onclick="delClosure(${i})">Rimuovi</button></div>`).join(''):`<p class="muted">Nessuna chiusura inserita (ferie, ponti, santo patrono).</p>`)+
+  `<label class="f">Dal</label><input type="date" id="cf"><label class="f">Al (lascia vuoto se è un solo giorno)</label><input type="date" id="ct">
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="cr"><span>Si ripete ogni anno (per esempio il santo patrono o le ferie di agosto)</span></label>
+  <button style="width:100%;margin-top:10px" onclick="addClosure()">Aggiungi chiusura</button></div>`;
+};
+async function saveClosures(arr,msg){if(!fail(await sb.from('settings').upsert({key:'closures',value:JSON.stringify(arr)}))){toast(msg);render()}}
+async function addClosure(){
+  const f=$('#cf').value,t=$('#ct').value||f,r=$('#cr').checked?1:0;
+  if(!f)return toast('Scegli la data di inizio');if(t<f)return toast('La data finale è prima di quella iniziale');
+  const C=await cfg();C.closures.push(r?[f.slice(5),t.slice(5),1]:[f,t,0]);saveClosures(C.closures,'Chiusura aggiunta');
+}
+async function delClosure(i){const C=await cfg();C.closures.splice(i,1);saveClosures(C.closures,'Chiusura rimossa')}
 
 render();
 </script>
