@@ -65,11 +65,31 @@ label.f{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 .ph{width:100%;max-height:170px;object-fit:cover;border-radius:8px;margin:0 0 10px}
 .tw{overflow-x:auto}table.t{width:100%;border-collapse:collapse;font-size:14px}.t td,.t th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .li input{flex:1}
+.sheet{max-height:88vh;overflow:auto}
+#aiuto{position:fixed;right:14px;bottom:calc(14px + var(--bar,0px));width:48px;height:48px;border-radius:50%;padding:0;min-height:0;background:var(--steel);color:#fff;font:700 22px 'Barlow Semi Condensed',sans-serif;border:2px solid var(--yel);z-index:8;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+#aiuto.nuovo::after{content:'';position:absolute;top:-3px;right:-3px;width:13px;height:13px;background:var(--red);border-radius:50%;border:2px solid #fff}
+.hint{font-size:13px;color:var(--mut);margin:2px 0 6px}
+.gs{display:flex;gap:10px;margin:10px 0;align-items:flex-start}
+.gs i{flex:none;width:26px;height:26px;border-radius:50%;background:var(--yel);color:var(--steel);font:700 14px/26px 'Barlow Semi Condensed',sans-serif;text-align:center;font-style:normal}
+.tip{background:#fff8dc;border-left:5px solid var(--yel);padding:10px 12px;border-radius:8px;margin:12px 0}
+.sheet .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sheet .chips button{width:auto;margin-top:0;background:#fff;color:var(--steel);border:1.5px solid var(--line);min-height:36px;padding:4px 12px;font-weight:500}
+.demo{margin-top:10px}
+.demo .r{display:flex;gap:10px;align-items:center;padding:10px;border:1.5px solid var(--line);border-radius:10px;margin:6px 0;background:#fff;animation:tk 7s infinite,lk 7s infinite}
+.demo .r:nth-child(2){animation-delay:1.8s}.demo .r:nth-child(3){animation-delay:3.6s}
+.demo .b{width:20px;height:20px;border:2px solid var(--mut);border-radius:5px;position:relative;flex:none}
+.demo .b::after{content:'✓';position:absolute;left:2px;top:-4px;color:var(--grn);font-weight:700;opacity:0;animation:ch 7s infinite}
+.demo .r:nth-child(2) .b::after{animation-delay:1.8s}.demo .r:nth-child(3) .b::after{animation-delay:3.6s}
+@keyframes tk{0%,12%{background:#fff}20%,92%{background:#eef7f1}100%{background:#fff}}
+@keyframes lk{0%,12%{opacity:.4}20%,92%{opacity:1}100%{opacity:.4}}
+@keyframes ch{0%,12%{opacity:0}20%,92%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.demo .r,.demo .b::after{animation:none!important;opacity:1!important}.demo .b::after{opacity:1}}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
 <body>
 <div id="app"></div><div id="modal"></div><div id="toast"></div>
+<button id="aiuto" onclick="guida()" aria-label="Aiuto e guide">?</button>
 <script>
 const SB_URL='https://ackdvnidnaddicumkvzz.supabase.co', SB_KEY='sb_publishable_eeKj11XwG08UPbnELGsqNA_VlVjpDnU';
 const LIB_OK=typeof supabase!=='undefined', CONFIG_OK=LIB_OK&&!SB_URL.startsWith('INCOLLA');
@@ -97,9 +117,10 @@ async function login(){
   me=data;sessionStorage.setItem('me',JSON.stringify(me));tab='dash';render();
 }
 function logout(){me=null;run=null;sessionStorage.clear();render()}
-const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v7</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
+const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v8</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
 
 function render(){
+  aiutoStato();
   if(!CONFIG_OK){
     app.innerHTML=`<div class="login"><h1>MANUTENTION</h1><p>${LIB_OK?'Inserisci URL e chiave anon di Supabase in cima al codice (SB_URL e SB_KEY), poi ricarica la pagina.':'Impossibile caricare la libreria Supabase. Controlla la connessione.'}</p></div>`;
     return;
@@ -186,7 +207,7 @@ async function vDash(){
     sb.from('operators').select('id').eq('role','operaio').eq('active',true),
     sb.from('maintenance_logs').select('has_anomaly').gte('completed_at',t0)]);
   const bl=(ms.data||[]).filter(m=>m.status==='blocked'),L=lg.data||[];
-  $('#v').innerHTML=await notif()+`<div class="kpis">
+  $('#v').innerHTML=await notif()+await startCard()+`<div class="kpis">
   <div class="kpi"><b>${(ms.data||[]).length}</b>Macchinari</div><div class="kpi"><b>${(os.data||[]).length}</b>Operai attivi</div>
   <div class="kpi"><b>${L.length}</b>Manutenzioni oggi</div><div class="kpi ${L.some(x=>x.has_anomaly)?'bad':''}"><b>${L.filter(x=>x.has_anomaly).length}</b>Anomalie oggi</div></div>
   <h3>Macchine bloccate</h3>`+(bl.length?bl.map(m=>`<div class="card row"><div><b>${esc(m.name)}</b><div class="muted">${esc(m.code||'')}</div></div><button onclick="restore('${m.id}')">Segna operativa</button></div>`).join(''):`<div class="card muted">Nessuna macchina bloccata.</div>`);
@@ -230,7 +251,7 @@ async function vMac(){
   const r=await sb.from('machinery').select('*').order('name');if(fail(r))return;M=r.data;
   $('#v').innerHTML=`<div class="card"><h3>Nuovo macchinario</h3><label class="f">Nome</label><input id="nm"><label class="f">Codice</label><input id="nc"><button style="width:100%;margin-top:12px" onclick="addMac()">Aggiungi macchinario</button></div>`+
   M.map(m=>`<details class="card" ${openM.has(m.id)?'open':''} ontoggle="togM('${m.id}',this.open)"><summary><b>${esc(m.name)}</b> <span class="muted">${esc(m.code||'')} · ogni ${m.frequency_days} gg</span></summary>
-   <label class="f">Nome</label><input value="${esc(m.name)}" onchange="setF('${m.id}','name',this.value)"><label class="f">Codice</label><input value="${esc(m.code||'')}" onchange="setF('${m.id}','code',this.value)">${ph(m)}<label class="f">Foto</label><input type="file" accept="image/*" onchange="setPhoto('${m.id}',this)"><label class="f">Frequenza (giorni)</label><input type="number" min="1" value="${m.frequency_days}" onchange="setFreq('${m.id}',this.value)">
+   <label class="f">Nome</label><input value="${esc(m.name)}" onchange="setF('${m.id}','name',this.value)"><label class="f">Codice</label><input value="${esc(m.code||'')}" onchange="setF('${m.id}','code',this.value)">${ph(m)}<label class="f">Foto</label><input type="file" accept="image/*" onchange="setPhoto('${m.id}',this)"><label class="f">Frequenza (giorni)</label><p class="hint">Dopo quanti giorni dall'ultima manutenzione la macchina torna da fare. Esempio: 7 = una volta a settimana.</p><input type="number" min="1" value="${m.frequency_days}" onchange="setFreq('${m.id}',this.value)">
    <h3 style="margin-top:16px">Mansioni di manutenzione</h3>${lst(m,'steps')}
    <h3 style="margin-top:16px">Messa in sicurezza</h3>${lst(m,'safety_checks')}<button class="warn" style="width:100%;margin-top:16px" onclick="askDel('${m.id}')">Elimina macchinario</button></details>`).join('');
 }
@@ -338,9 +359,9 @@ async function vTeam(){
   const W=(os.data||[]).filter(o=>o.role==='operaio');
   $('#v').innerHTML=`<div class="card"><h3>Sistema</h3><p class="muted">${C.on?'Attivo: i turni vengono creati ogni giorno in automatico.':'Fermo: non viene creato nessun turno.'}</p>
   <button class="${C.on?'warn':'go'}" style="width:100%" onclick="setSys(${C.on?0:1})">${C.on?'Ferma sistema':'Avvia sistema'}</button>
-  <label class="f">Promemoria agli operai alle</label><input type="time" value="${C.notify}" onchange="setCfg('notify_time',this.value)">
-  <label class="f">Orario consigliato per iniziare</label><input type="time" value="${C.start}" onchange="setCfg('start_time',this.value)"></div>
-  <div class="card"><h3>Nuovo operaio</h3><label class="f">Nome</label><input id="on"><label class="f">PIN (4 cifre)</label><input id="op" inputmode="numeric" maxlength="4"><button style="width:100%;margin-top:12px" onclick="addOp()">Aggiungi operaio</button></div>
+  <label class="f">Promemoria agli operai alle</label><p class="hint">A quest'ora ogni operaio riceve su Telegram la macchina da fare.</p><input type="time" value="${C.notify}" onchange="setCfg('notify_time',this.value)">
+  <label class="f">Orario consigliato per iniziare</label><p class="hint">È solo un suggerimento: compare nel messaggio e nell'app.</p><input type="time" value="${C.start}" onchange="setCfg('start_time',this.value)"></div>
+  <div class="card"><h3>Nuovo operaio</h3><label class="f">Nome</label><input id="on"><label class="f">PIN (4 cifre)</label><p class="hint">Il codice personale con cui l'operaio entra nell'app. Ognuno deve avere il suo.</p><input id="op" inputmode="numeric" maxlength="4"><button style="width:100%;margin-top:12px" onclick="addOp()">Aggiungi operaio</button></div>
   ${giorniCard(C)}${adminCard(os.data)}<h3>Operai (${W.filter(o=>o.active).length} attivi)</h3>`+
   W.map(o=>`<div class="card row"><div><b>${esc(o.name)}</b><div class="muted">PIN ${esc(o.pin)}${o.active?'':' · disattivato'}</div><div class="muted">${o.telegram_chat_id?'✅ Telegram collegato':'Telegram non collegato'}</div><button class="ghost" style="color:var(--steel);min-height:36px;padding:4px 10px;margin-top:6px" onclick="genCode('${o.id}')">${o.telegram_chat_id?'Ricollega Telegram':'Collega Telegram'}</button></div><div class="row g"><button class="ghost" style="color:var(--steel)" onclick="togOp('${o.id}',${!o.active})">${o.active?'Disattiva':'Riattiva'}</button><button class="x" onclick="askDelOp('${o.id}')">Elimina</button></div></div>`).join('');
 }
@@ -443,6 +464,56 @@ async function addClosure(){
   const C=await cfg();C.closures.push(r?[f.slice(5),t.slice(5),1]:[f,t,0]);saveClosures(C.closures,'Chiusura aggiunta');
 }
 async function delClosure(i){const C=await cfg();C.closures.splice(i,1);saveClosures(C.closures,'Chiusura rimossa')}
+
+/* ---------- v8: guide e aiuto in ogni sezione ---------- */
+const GUIDE={
+login:{t:`Accesso`,i:`Entri con il tuo codice personale.`,s:[`Scrivi il tuo <b>PIN</b> (4 cifre) e premi <b>Entra</b>.`,`Per vedere chi fa la manutenzione oggi senza entrare, premi <b>Chi tocca oggi?</b>.`],tip:`Il PIN te lo dà l'amministratore. È personale: non dirlo ai colleghi.`},
+op_lista:{t:`Le mie manutenzioni`,i:`Qui vedi le macchine che tocca a te sistemare oggi.`,s:[`Ogni riquadro è una macchina. Premi <b>Inizia</b> per aprire la lista delle cose da fare.`,`Se oggi non puoi (assente, permesso, lavoro urgente), premi <b>Salta</b> e scegli il motivo: l'incarico passa al collega.`,`Se non vedi nulla, oggi non hai manutenzioni.`],tip:`Dopo l'orario del promemoria compare un riquadro giallo con l'orario consigliato per iniziare.`},
+op_run:{t:`Fare la manutenzione`,i:`Segui la lista dall'alto verso il basso.`,demo:1,s:[`Spunta le <b>mansioni</b> una alla volta: la successiva si sblocca solo dopo la precedente.`,`Poi spunta i controlli di <b>messa in sicurezza</b>.`,`Scegli l'<b>esito</b>: <b>Tutto a posto</b> oppure il tipo di problema.`,`Se serve scrivi una nota e premi <b>Invia e chiudi</b>.`],tip:`Il pulsante Invia si accende solo a lista completata. Se segnali un problema, l'amministratore riceve subito un messaggio.`},
+dash:{t:`Panoramica`,i:`Il quadro della giornata in un colpo d'occhio.`,s:[`In alto i numeri: macchinari, operai, manutenzioni e anomalie di oggi.`,`In <b>Novità</b> trovi le manutenzioni completate (verde) e le segnalazioni (rosso). Premi <b>Segna come letta</b> quando le hai viste.`,`Una macchina con un problema risulta <b>bloccata</b>: quando è sistemata premi <b>Segna operativa</b>.`],tip:`Il numero accanto a Panoramica indica le novità ancora da leggere.`},
+cal:{t:`Calendario`,i:`Tutte le manutenzioni eseguite, giorno per giorno.`,s:[`Usa le frecce per cambiare mese.`,`Il numero in verde indica le manutenzioni fatte quel giorno; in rosso c'è almeno un problema.`,`Tocca un giorno per vedere chi ha fatto cosa.`],tip:`Serve come prova di quanto è stato fatto, per esempio in caso di controlli.`},
+cmp:{t:`Confronto`,i:`Le macchine a fianco, per vedere subito quali sono indietro.`,s:[`Ogni riga è una macchina, con stato e frequenza.`,`<b>Ultima</b> mostra quando e da chi è stata fatta; <b>Prossima</b> quando scade.`],tip:`Una macchina mai fatta risulta da fare subito.`},
+turni:{t:`Turni`,i:`Chi deve fare quale macchina in una certa data.`,s:[`I turni si creano da soli ogni giorno di lavoro. Non devi sceglierli tu.`,`Con <b>Genera turni</b> li crei a mano per la data scelta.`,`<b>Elimina</b> su un turno da fare lo annulla per oggi: la macchina tornerà nei giorni seguenti.`],tip:`La rotazione è equa: tocca prima a chi ha fatto quella macchina da più tempo.`},
+team:{t:`Squadra e impostazioni`,i:`Operai, orari, giorni di lavoro e avvio del sistema.`,s:[`Aggiungi gli <b>operai</b> con nome e PIN, poi collega Telegram a ciascuno.`,`Imposta l'ora del <b>promemoria</b> e l'orario consigliato per iniziare.`,`In <b>Giorni di lavoro</b> indica se lavorate il sabato e inserisci le chiusure (ferie, santo patrono).`,`Quando è tutto pronto premi <b>Avvia sistema</b>.`],tip:`Per togliere un operaio dai turni usa <b>Disattiva</b>: lo storico resta. <b>Elimina</b> cancella tutto.`},
+mac:{t:`Macchine`,i:`L'elenco dei macchinari e delle loro liste di controllo.`,s:[`Premi il nome di una macchina per aprirla: resta aperta finché non la chiudi tu.`,`Cambia nome, codice, foto e <b>frequenza</b> (ogni quanti giorni va fatta).`,`Per aggiungere una mansione scrivila nella casella e premi <b>Invio</b>. Per correggerla, cambia il testo direttamente.`],tip:`Mansioni e controlli di sicurezza sono le due liste che l'operaio spunta, nell'ordine in cui le scrivi.`},
+log:{t:`Storico`,i:`Le ultime 50 manutenzioni eseguite.`,s:[`Ogni riga mostra macchina, operaio, data e ora.`,`Se c'è stato un problema vedi il tipo e le note scritte dall'operaio.`],tip:`Per vedere un giorno preciso usa il Calendario.`}};
+const aiutoKey=()=>!me?'login':me.role==='admin'?tab:(run?'op_run':'op_lista');
+function aiutoStato(){
+  const b=$('#aiuto');if(!b)return;
+  document.body.style.setProperty('--bar',(me&&me.role!=='admin'&&run)?'72px':'0px');
+  let visto=true;try{visto=!!localStorage.getItem('guida_'+aiutoKey())}catch(e){}
+  b.classList.toggle('nuovo',!visto);
+}
+function guida(k){
+  k=k||aiutoKey();const g=GUIDE[k];if(!g)return;
+  try{localStorage.setItem('guida_'+k,'1')}catch(e){}
+  aiutoStato();
+  const lista=me&&me.role==='admin'?['dash','cal','cmp','turni','team','mac','log']:me?['op_lista','op_run']:['login'];
+  modal(`<h3>${g.t}</h3><p class="muted">${g.i}</p>`+
+   (g.demo?`<div class="demo"><div class="r"><span class="b"></span>Prima mansione</div><div class="r"><span class="b"></span>Seconda mansione</div><div class="r"><span class="b"></span>Terza mansione</div></div><p class="muted" style="margin:4px 0 0">Le mansioni si sbloccano una alla volta.</p>`:'')+
+   (g.video?`<video controls playsinline preload="none" style="width:100%;border-radius:10px;margin-top:10px" src="${esc(g.video)}"></video>`:'')+
+   g.s.map((x,i)=>`<div class="gs"><i>${i+1}</i><span>${x}</span></div>`).join('')+
+   `<div class="tip">💡 ${g.tip}</div>`+
+   ('speechSynthesis' in window?`<button class="ghost" style="color:var(--steel)" onclick="leggi('${k}')">🔊 Ascolta la guida</button>`:'')+
+   `<button class="go" onclick="chiudiGuida()">Ho capito</button>`+
+   (lista.length>1?`<div class="muted" style="margin-top:12px">Altre guide</div><div class="chips">${lista.filter(x=>x!==k).map(x=>`<button onclick="guida('${x}')">${GUIDE[x].t}</button>`).join('')}</div>`:''));
+}
+function chiudiGuida(){if('speechSynthesis' in window)speechSynthesis.cancel();modal()}
+function leggi(k){
+  const g=GUIDE[k],s=window.speechSynthesis;if(!s)return;
+  if(s.speaking){s.cancel();return}
+  const txt=[g.t+'.',g.i,...g.s.map((x,i)=>'Passo '+(i+1)+'. '+x.replace(/<[^>]+>/g,'')),'Suggerimento. '+g.tip].join(' ');
+  const u=new SpeechSynthesisUtterance(txt);u.lang='it-IT';u.rate=.95;s.speak(u);
+}
+async function startCard(){
+  try{if(localStorage.getItem('start_nascondi'))return ''}catch(e){}
+  const [m,o,C]=await Promise.all([sb.from('machinery').select('id'),sb.from('operators').select('id,telegram_chat_id').eq('role','operaio').eq('active',true),cfg()]);
+  const oo=o.data||[],v=[[(m.data||[]).length>0,'Aggiungi i macchinari','mac'],[oo.length>0,'Aggiungi gli operai','team'],[oo.some(x=>x.telegram_chat_id),'Collega Telegram agli operai','team'],[C.on,'Avvia il sistema','team']];
+  if(v.every(x=>x[0]))return '';
+  const bt=`style="min-height:32px;padding:2px 12px"`;
+  return `<div class="card" style="border-left:6px solid var(--yel)"><div class="row"><h3>Per iniziare</h3><button class="ghost" ${bt.replace('"min','"color:var(--steel);min')} onclick="try{localStorage.setItem('start_nascondi','1')}catch(e){};render()">Nascondi</button></div>`+
+   v.map(([ok,tx,go])=>`<div class="li"><span>${ok?'✅':'⬜'} ${tx}</span>${ok?'':`<button class="ghost" ${bt.replace('"min','"color:var(--steel);min')} onclick="tab='${go}';render()">Vai</button>`}</div>`).join('')+`</div>`;
+}
 
 render();
 </script>
