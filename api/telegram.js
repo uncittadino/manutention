@@ -61,7 +61,9 @@ function dovuta(m, log, oggi) {
   return Math.round((new Date(oggi) - new Date(ultima)) / 864e5) >= m.frequency_days;
 }
 
-const operaiAttivi = () => sb.from('operators').select('id,name').eq('role', 'operaio').eq('active', true).order('name');
+// Un operaio è idoneo se la macchina non ha reparto, se lui non ha reparto (jolly) o se hanno lo stesso reparto.
+const idonei = (operai, m) => operai.filter(o => !m.group_id || !o.group_id || o.group_id === m.group_id);
+const operaiAttivi = () => sb.from('operators').select('id,name,group_id').eq('role', 'operaio').eq('active', true).order('name');
 const storico = () => sb.from('maintenance_logs').select('machinery_id,operator_id,completed_at');
 
 async function genera(oggi) {
@@ -76,7 +78,8 @@ async function genera(oggi) {
   const gia = new Set((ex.data || []).map(x => x.machinery_id)), cnt = {}, righe = [];
   (ms.data || []).forEach(m => {
     if (gia.has(m.id) || !dovuta(m, L, oggi)) return;
-    const w = classifica(W, L, m.id, [], cnt)[0];
+    const w = classifica(idonei(W, m), L, m.id, [], cnt)[0];
+    if (!w) return;
     cnt[w.id] = (cnt[w.id] || 0) + 1;
     righe.push({ machinery_id: m.id, operator_id: w.id, scheduled_date: oggi });
   });
@@ -133,7 +136,7 @@ async function onCallback(cb) {
   const chat = cb.message.chat.id, mid = cb.message.message_id;
   const modifica = (text, reply_markup) => tg('editMessageText', { chat_id: chat, message_id: mid, text, reply_markup });
   await tg('answerCallbackQuery', { callback_query_id: cb.id });
-  const { data: a } = await sb.from('assignments').select('*, machinery(name), operators(name)').eq('id', id).maybeSingle();
+  const { data: a } = await sb.from('assignments').select('*, machinery(name, group_id), operators(name)').eq('id', id).maybeSingle();
   if (!a || a.status !== 'pending') return modifica('Questa manutenzione è già stata gestita.');
   const s = await impostazioni();
   if (k === 'c') return modifica(testoIniziale(a.machinery.name, s), tastiIniziali(id));
@@ -149,7 +152,7 @@ async function onCallback(cb) {
       operaiAttivi(), storico(),
       sb.from('assignments').select('operator_id').eq('machinery_id', a.machinery_id).eq('scheduled_date', a.scheduled_date)
     ]);
-    const next = classifica(ws.data || [], lg.data || [], a.machinery_id, (tk.data || []).map(x => x.operator_id))[0];
+    const next = classifica(idonei(ws.data || [], a.machinery), lg.data || [], a.machinery_id, (tk.data || []).map(x => x.operator_id))[0];
     if (!next) return modifica(`Registrato: ${motivo}. Nessun collega disponibile, avvisa l'amministratore.`);
     const { data: riga } = await sb.from('assignments')
       .insert({ machinery_id: a.machinery_id, operator_id: next.id, scheduled_date: a.scheduled_date })
@@ -193,4 +196,6 @@ module.exports = async (req, res) => {
 module.exports.classifica = classifica;
 module.exports.dovuta = dovuta;
 module.exports.lavorativo = lavorativo;
+module.exports.idonei = idonei;
+module.exports.genera = genera;
 module.exports.notifica = notifica;
