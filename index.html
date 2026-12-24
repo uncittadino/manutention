@@ -117,7 +117,7 @@ async function login(){
   me=data;sessionStorage.setItem('me',JSON.stringify(me));tab='dash';render();
 }
 function logout(){me=null;run=null;sessionStorage.clear();render()}
-const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v9</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
+const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v10</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
 
 function render(){
   aiutoStato();
@@ -155,8 +155,8 @@ async function doSkip(id,reason){
   modal();
   const a=A.find(x=>x.id===id);
   if(fail(await sb.from('assignments').update({status:'skipped',skip_reason:reason}).eq('id',id)))return;
-  const [ws,lg,tk]=await Promise.all([sb.from('operators').select('id').eq('role','operaio').eq('active',true).order('name'),sb.from('maintenance_logs').select('machinery_id,operator_id,completed_at'),sb.from('assignments').select('operator_id').eq('machinery_id',a.machinery_id).eq('scheduled_date',a.scheduled_date)]);
-  const next=rank(ws.data||[],lg.data||[],a.machinery_id,(tk.data||[]).map(x=>x.operator_id))[0];
+  const [ws,lg,tk]=await Promise.all([sb.from('operators').select('id,group_id').eq('role','operaio').eq('active',true).order('name'),sb.from('maintenance_logs').select('machinery_id,operator_id,completed_at'),sb.from('assignments').select('operator_id').eq('machinery_id',a.machinery_id).eq('scheduled_date',a.scheduled_date)]);
+  const next=rank(idonei(ws.data||[],a.machinery),lg.data||[],a.machinery_id,(tk.data||[]).map(x=>x.operator_id))[0];
   if(!next){toast("Nessun collega disponibile, avvisa l'amministratore");return render()}
   await sb.from('assignments').insert({machinery_id:a.machinery_id,operator_id:next.id,scheduled_date:a.scheduled_date});
   toast('Incarico passato al collega successivo');render();
@@ -217,20 +217,20 @@ async function restore(id){if(!fail(await sb.from('machinery').update({status:'o
 async function vTurni(){
   const [st,as]=await Promise.all([
     sb.from('settings').select('value').eq('key','cycle_start').maybeSingle(),
-    sb.from('assignments').select('*,operators(name),machinery(name,code)').eq('scheduled_date',date).order('created_at')]);
+    sb.from('assignments').select('*,operators(name),machinery(name,code,reparti(name))').eq('scheduled_date',date).order('created_at')]);
   const start=st.data?.value||date,TL=(as.data||[]).filter(a=>a.skip_reason!==ANN);
   $('#v').innerHTML=`<div class="card"><label class="f" style="margin-top:0">Data da pianificare</label><input type="date" value="${date}" onchange="date=this.value;render()">
   
   <button class="go" style="width:100%;margin-top:12px" onclick="gen()">Genera turni</button><button class="ghost" style="width:100%;margin-top:8px;color:var(--steel)" onclick="askDelAll()">Annulla tutti i turni da fare</button></div>
   <h3>Turni del ${new Date(date).toLocaleDateString('it-IT')}</h3>`+
-  (TL.length?TL.map(a=>`<div class="card row"><div><b>${esc(a.machinery.name)}</b><div class="muted">${esc(a.operators.name)}${a.skip_reason?' · '+esc(a.skip_reason):''}</div></div><div style="text-align:right"><span class="pill ${a.status}">${LBL[a.status]}</span><br><button class="x" onclick="askDelT('${a.id}','${a.status}')">Elimina</button></div></div>`).join(''):`<div class="card muted">Nessun turno per questa data. Usa “Genera turni”.</div>`);
+  (TL.length?TL.map(a=>`<div class="card row"><div><b>${esc(a.machinery.name)}</b>${a.machinery.reparti?` <span class="muted">· ${esc(a.machinery.reparti.name)}</span>`:''}<div class="muted">${esc(a.operators.name)}${a.skip_reason?' · '+esc(a.skip_reason):''}</div></div><div style="text-align:right"><span class="pill ${a.status}">${LBL[a.status]}</span><br><button class="x" onclick="askDelT('${a.id}','${a.status}')">Elimina</button></div></div>`).join(''):`<div class="card muted">Nessun turno per questa data. Usa “Genera turni”.</div>`);
 }
 async function setStart(v){if(!fail(await sb.from('settings').upsert({key:'cycle_start',value:v})))toast('Inizio ciclo salvato')}
 async function gen(silent){
   const C0=await cfg();if(!lavorativo(date,C0.sat,C0.closures)){if(!silent)toast('Giorno non lavorativo: nessun turno da creare');return}
   const [ms,ws,st,ex]=await Promise.all([
     sb.from('machinery').select('*').order('name'),
-    sb.from('operators').select('id').eq('role','operaio').eq('active',true).order('name'),
+    sb.from('operators').select('id,group_id').eq('role','operaio').eq('active',true).order('name'),
     sb.from('settings').select('value').eq('key','cycle_start').maybeSingle(),
     sb.from('assignments').select('machinery_id').eq('scheduled_date',date)]);
   const W=ws.data||[];if(!W.length)return toast('Nessun operaio attivo');
@@ -239,7 +239,7 @@ async function gen(silent){
   const lg=(await sb.from('maintenance_logs').select('machinery_id,operator_id,completed_at')).data||[],cnt={};
   (ms.data||[]).forEach(m=>{
     if(have.has(m.id)||!isDue(m,lg,date))return;
-    const w=rank(W,lg,m.id,[],cnt)[0];cnt[w.id]=(cnt[w.id]||0)+1;
+    const w=rank(idonei(W,m),lg,m.id,[],cnt)[0];if(!w)return;cnt[w.id]=(cnt[w.id]||0)+1;
     rows.push({machinery_id:m.id,operator_id:w.id,scheduled_date:date});
   });
   if(rows.length){const e=await sb.from('assignments').insert(rows);if(e.error){if(!silent)fail(e);return}}
@@ -248,16 +248,17 @@ async function gen(silent){
 
 const lst=(m,f)=>m[f].map((t,i)=>`<div class="li"><input value="${esc(t)}" onchange="ed('${m.id}','${f}',${i},this.value)"><button class="x" onclick="del('${m.id}','${f}',${i})">Elimina</button></div>`).join('')+`<div class="row g"><input id="n-${m.id}-${f}" placeholder="Nuova voce, poi Invio" style="flex:3" onkeydown="if(event.key==='Enter')add('${m.id}','${f}')"><button onclick="add('${m.id}','${f}')">Aggiungi</button></div>`;
 async function vMac(){
-  const r=await sb.from('machinery').select('*').order('name');if(fail(r))return;M=r.data;
-  $('#v').innerHTML=`<div class="card"><h3>Nuovo macchinario</h3><label class="f">Nome</label><input id="nm"><label class="f">Codice</label><input id="nc"><button style="width:100%;margin-top:12px" onclick="addMac()">Aggiungi macchinario</button></div>`+
-  M.map(m=>`<details class="card" ${openM.has(m.id)?'open':''} ontoggle="togM('${m.id}',this.open)"><summary><b>${esc(m.name)}</b> <span class="muted">${esc(m.code||'')} · ogni ${m.frequency_days} gg</span></summary>
-   <label class="f">Nome</label><input value="${esc(m.name)}" onchange="setF('${m.id}','name',this.value)"><label class="f">Codice</label><input value="${esc(m.code||'')}" onchange="setF('${m.id}','code',this.value)">${ph(m)}<label class="f">Foto</label><input type="file" accept="image/*" onchange="setPhoto('${m.id}',this)"><label class="f">Frequenza (giorni)</label><p class="hint">Dopo quanti giorni dall'ultima manutenzione la macchina torna da fare. Esempio: 7 = una volta a settimana.</p><input type="number" min="1" value="${m.frequency_days}" onchange="setFreq('${m.id}',this.value)">
+  const [r,rp,oa]=await Promise.all([sb.from('machinery').select('*').order('name'),sb.from('reparti').select('*').order('name'),sb.from('operators').select('id,group_id').eq('role','operaio').eq('active',true)]);
+  if(fail(r))return;M=r.data;RP=rp.data||[];const OA=oa.data||[];
+  $('#v').innerHTML=`<div class="card"><h3>Nuovo macchinario</h3><label class="f">Nome</label><input id="nm"><label class="f">Codice</label><input id="nc">${repSel('mrep','','Tutti gli operai','',`La macchina va solo agli operai di questo reparto. Vuoto = tutti.`)}<button style="width:100%;margin-top:12px" onclick="addMac()">Aggiungi macchinario</button></div>`+
+  M.map(m=>`<details class="card" ${openM.has(m.id)?'open':''} ontoggle="togM('${m.id}',this.open)"><summary><b>${esc(m.name)}</b> <span class="muted">${esc(m.code||'')} · ogni ${m.frequency_days} gg${repName(m.group_id)}${avviso(m,OA)}</span></summary>
+   <label class="f">Nome</label><input value="${esc(m.name)}" onchange="setF('${m.id}','name',this.value)"><label class="f">Codice</label><input value="${esc(m.code||'')}" onchange="setF('${m.id}','code',this.value)">${repSel('',m.group_id,'Tutti gli operai',`setRepMac('${m.id}',this.value)`,`La macchina va solo agli operai di questo reparto. Vuoto = tutti.`)}${ph(m)}<label class="f">Foto</label><input type="file" accept="image/*" onchange="setPhoto('${m.id}',this)"><label class="f">Frequenza (giorni)</label><p class="hint">Dopo quanti giorni dall'ultima manutenzione la macchina torna da fare. Esempio: 7 = una volta a settimana.</p><input type="number" min="1" value="${m.frequency_days}" onchange="setFreq('${m.id}',this.value)">
    <h3 style="margin-top:16px">Mansioni di manutenzione</h3>${lst(m,'steps')}
    <h3 style="margin-top:16px">Messa in sicurezza</h3>${lst(m,'safety_checks')}<button class="warn" style="width:100%;margin-top:16px" onclick="askDel('${m.id}')">Elimina macchinario</button></details>`).join('');
 }
 async function addMac(){
   const name=$('#nm').value.trim();if(!name)return toast('Inserisci il nome');
-  const r=await sb.from('machinery').insert({name,code:$('#nc').value.trim()||null}).select().single();
+  const r=await sb.from('machinery').insert({name,code:$('#nc').value.trim()||null,group_id:$('#mrep').value||null}).select().single();
   if(!fail(r)){openM.add(r.data.id);toast('Macchinario aggiunto');vMac()}
 }
 async function saveList(id,f,foc){const m=M.find(x=>x.id===id);if(!fail(await sb.from('machinery').update({[f]:m[f]}).eq('id',id))){await vMac();if(foc){const e=$('#n-'+id+'-'+f);if(e)e.focus()}}}
@@ -324,14 +325,14 @@ async function vCal(){
   (sel&&by[sel]?by[sel].map(l=>`<div class="card"><div class="row"><b>${esc(l.machinery?.name)}</b><span class="pill ${l.has_anomaly?'blocked':'ok'}">${l.has_anomaly?esc(l.anomaly_type):'Regolare'}</span></div><div class="muted">${esc(l.operators?.name)} · ${dmy(l.completed_at)}</div>${l.notes?`<p style="margin:8px 0 0">${esc(l.notes)}</p>`:''}</div>`).join(''):`<p class="muted">Tocca un giorno con il numero verde o rosso per vedere le manutenzioni eseguite.</p>`);
 }
 async function vCmp(){
-  const [ms,lg,st]=await Promise.all([sb.from('machinery').select('*').order('name'),
+  const [ms,lg,st]=await Promise.all([sb.from('machinery').select('*,reparti(name)').order('name'),
     sb.from('maintenance_logs').select('machinery_id,completed_at,operators(name)').order('completed_at',{ascending:false}),
     sb.from('settings').select('value').eq('key','cycle_start').maybeSingle()]);
   const last={};(lg.data||[]).forEach(l=>{if(!last[l.machinery_id])last[l.machinery_id]=l});
   const s0=new Date(st.data?.value||today()),t=new Date(today()),diff=Math.round((t-s0)/864e5);
   const nxt=(m,l)=>l?new Date(+new Date(l.completed_at)+m.frequency_days*864e5).toLocaleDateString('it-IT'):'Subito';
   $('#v').innerHTML=`<div class="tw"><table class="t"><tr><th>Macchina</th><th>Stato</th><th>Ogni</th><th>Step</th><th>Ultima</th><th>Prossima</th></tr>`+
-  (ms.data||[]).map(m=>{const l=last[m.id];return `<tr><td><b>${esc(m.name)}</b><div class="muted">${esc(m.code||'')}</div></td><td><span class="pill ${m.status}">${LBL[m.status]}</span></td><td>${m.frequency_days} gg</td><td>${m.steps.length} + ${m.safety_checks.length}</td><td>${l?dmy(l.completed_at)+'<div class="muted">'+esc(l.operators?.name)+'</div>':'—'}</td><td>${nxt(m,l)}</td></tr>`}).join('')+`</table></div>`;
+  (ms.data||[]).map(m=>{const l=last[m.id];return `<tr><td><b>${esc(m.name)}</b><div class="muted">${esc(m.code||'')}${m.reparti?' · '+esc(m.reparti.name):''}</div></td><td><span class="pill ${m.status}">${LBL[m.status]}</span></td><td>${m.frequency_days} gg</td><td>${m.steps.length} + ${m.safety_checks.length}</td><td>${l?dmy(l.completed_at)+'<div class="muted">'+esc(l.operators?.name)+'</div>':'—'}</td><td>${nxt(m,l)}</td></tr>`}).join('')+`</table></div>`;
 }
 
 /* ---------- v3: squadra, impostazioni, bacheca, modalità tablet ---------- */
@@ -355,22 +356,23 @@ async function board(){
   modal(`<h3>Oggi tocca a</h3>`+((r.data||[]).length?r.data.map(a=>`<div class="li"><span><b>${esc(a.operators?.name)}</b> · ${esc(a.machinery?.name)}</span><span class="pill ${a.status}">${LBL[a.status]}</span></div>`).join(''):`<p class="muted">Nessuna manutenzione prevista oggi.</p>`)+`<p class="muted">Inizio consigliato: ${esc(C.start)}</p><button onclick="modal()">Chiudi</button>`);
 }
 async function vTeam(){
-  const [os,C]=await Promise.all([sb.from('operators').select('*').order('name'),cfg()]);
-  const W=(os.data||[]).filter(o=>o.role==='operaio');
+  const [os,C,rp,mc]=await Promise.all([sb.from('operators').select('*').order('name'),cfg(),sb.from('reparti').select('*').order('name'),sb.from('machinery').select('id,group_id')]);
+  RP=rp.data||[];
+  const W=(os.data||[]).filter(o=>o.role==='operaio').sort((a,b)=>rn(a.group_id).localeCompare(rn(b.group_id))||a.name.localeCompare(b.name));
   $('#v').innerHTML=`<div class="card"><h3>Sistema</h3><p class="muted">${C.on?'Attivo: i turni vengono creati ogni giorno in automatico.':'Fermo: non viene creato nessun turno.'}</p>
   <button class="${C.on?'warn':'go'}" style="width:100%" onclick="setSys(${C.on?0:1})">${C.on?'Ferma sistema':'Avvia sistema'}</button>
   <label class="f">Promemoria agli operai alle</label><p class="hint">A quest'ora ogni operaio riceve su Telegram la macchina da fare.</p><input type="time" value="${C.notify}" onchange="setCfg('notify_time',this.value)">
   <label class="f">Orario consigliato per iniziare</label><p class="hint">È solo un suggerimento: compare nel messaggio e nell'app.</p><input type="time" value="${C.start}" onchange="setCfg('start_time',this.value)"></div>
-  <div class="card"><h3>Nuovo operaio</h3><label class="f">Nome</label><input id="on"><label class="f">PIN (4 cifre)</label><p class="hint">Il codice personale con cui l'operaio entra nell'app. Ognuno deve avere il suo.</p><input id="op" inputmode="numeric" maxlength="4"><button style="width:100%;margin-top:12px" onclick="addOp()">Aggiungi operaio</button></div>
-  ${giorniCard(C)}${adminCard(os.data)}<h3>Operai (${W.filter(o=>o.active).length} attivi)</h3>`+
-  W.map(o=>`<div class="card row"><div><b>${esc(o.name)}</b><div class="muted">PIN ${esc(o.pin)}${o.active?'':' · disattivato'}</div><div class="muted">${o.telegram_chat_id?'✅ Telegram collegato':'Telegram non collegato'}</div><button class="ghost" style="color:var(--steel);min-height:36px;padding:4px 10px;margin-top:6px" onclick="genCode('${o.id}')">${o.telegram_chat_id?'Ricollega Telegram':'Collega Telegram'}</button></div><div class="row g"><button class="ghost" style="color:var(--steel)" onclick="togOp('${o.id}',${!o.active})">${o.active?'Disattiva':'Riattiva'}</button><button class="x" onclick="askDelOp('${o.id}')">Elimina</button></div></div>`).join('');
+  <div class="card"><h3>Nuovo operaio</h3><label class="f">Nome</label><input id="on"><label class="f">PIN (4 cifre)</label><p class="hint">Il codice personale con cui l'operaio entra nell'app. Ognuno deve avere il suo.</p><input id="op" inputmode="numeric" maxlength="4">${repSel('orep','','Nessuno (jolly: adatto a tutti i reparti)','',`Il reparto in cui lavora. Vuoto = jolly, può fare qualsiasi macchina.`)}<button style="width:100%;margin-top:12px" onclick="addOp()">Aggiungi operaio</button></div>
+  ${repartiCard(RP,W,mc.data||[])}${giorniCard(C)}${adminCard(os.data)}<h3>Operai (${W.filter(o=>o.active).length} attivi)</h3>`+
+  W.map((o,i)=>(i===0||W[i-1].group_id!==o.group_id?`<h3 style="margin-top:18px">${esc((RP.find(r=>r.id===o.group_id)||{}).name||'Senza reparto (jolly)')}</h3>`:'')+`<div class="card row"><div><b>${esc(o.name)}</b><div class="muted">PIN ${esc(o.pin)}${o.active?'':' · disattivato'}</div><div class="muted">${o.telegram_chat_id?'✅ Telegram collegato':'Telegram non collegato'}</div>${repSel('',o.group_id,'Nessuno (jolly)',`setRepOp('${o.id}',this.value)`,'')}<button class="ghost" style="color:var(--steel);min-height:36px;padding:4px 10px;margin-top:6px" onclick="genCode('${o.id}')">${o.telegram_chat_id?'Ricollega Telegram':'Collega Telegram'}</button></div><div class="row g"><button class="ghost" style="color:var(--steel)" onclick="togOp('${o.id}',${!o.active})">${o.active?'Disattiva':'Riattiva'}</button><button class="x" onclick="askDelOp('${o.id}')">Elimina</button></div></div>`).join('');
 }
 async function setCfg(k,v){if(!fail(await sb.from('settings').upsert({key:k,value:v})))toast('Salvato')}
 async function setSys(v){if(fail(await sb.from('settings').upsert({key:'system_on',value:String(v)})))return;autoDone='';toast(v?'Sistema avviato':'Sistema fermato');render()}
 async function addOp(){
   const name=$('#on').value.trim(),pin=$('#op').value.trim();
   if(!name||!/^\d{4}$/.test(pin))return toast('Inserisci nome e PIN di 4 cifre');
-  if(!fail(await sb.from('operators').insert({name,pin}))){toast('Operaio aggiunto');render()}
+  if(!fail(await sb.from('operators').insert({name,pin,group_id:$('#orep').value||null}))){toast('Operaio aggiunto');render()}
 }
 async function togOp(id,active){
   if(fail(await sb.from('operators').update({active}).eq('id',id)))return;
@@ -474,8 +476,9 @@ dash:{t:`Panoramica`,i:`Il quadro della giornata in un colpo d'occhio.`,s:[`In a
 cal:{t:`Calendario`,i:`Tutte le manutenzioni eseguite, giorno per giorno.`,s:[`Usa le frecce per cambiare mese.`,`Il numero in verde indica le manutenzioni fatte quel giorno; in rosso c'è almeno un problema.`,`Tocca un giorno per vedere chi ha fatto cosa.`],tip:`Serve come prova di quanto è stato fatto, per esempio in caso di controlli.`},
 cmp:{t:`Confronto`,i:`Le macchine a fianco, per vedere subito quali sono indietro.`,s:[`Ogni riga è una macchina, con stato e frequenza.`,`<b>Ultima</b> mostra quando e da chi è stata fatta; <b>Prossima</b> quando scade.`],tip:`Una macchina mai fatta risulta da fare subito.`},
 turni:{t:`Turni`,i:`Chi deve fare quale macchina in una certa data.`,s:[`I turni si creano da soli ogni giorno di lavoro. Non devi sceglierli tu.`,`Con <b>Genera turni</b> li crei a mano per la data scelta.`,`<b>Elimina</b> su un turno da fare lo annulla per oggi: la macchina tornerà nei giorni seguenti.`],tip:`La rotazione è equa: tocca prima a chi ha fatto quella macchina da più tempo.`},
-team:{t:`Squadra e impostazioni`,i:`Operai, orari, giorni di lavoro e avvio del sistema.`,s:[`Aggiungi gli <b>operai</b> con nome e PIN, poi collega Telegram a ciascuno.`,`Imposta l'ora del <b>promemoria</b> e l'orario consigliato per iniziare.`,`In <b>Giorni di lavoro</b> indica se lavorate il sabato e inserisci le chiusure (ferie, santo patrono).`,`Quando è tutto pronto premi <b>Avvia sistema</b>.`],tip:`Per togliere un operaio dai turni usa <b>Disattiva</b>: lo storico resta. <b>Elimina</b> cancella tutto.`},
-mac:{t:`Macchine`,i:`L'elenco dei macchinari e delle loro liste di controllo.`,s:[`Premi il nome di una macchina per aprirla: resta aperta finché non la chiudi tu.`,`Cambia nome, codice, foto e <b>frequenza</b> (ogni quanti giorni va fatta).`,`Per aggiungere una mansione scrivila nella casella e premi <b>Invio</b>. Per correggerla, cambia il testo direttamente.`],tip:`Mansioni e controlli di sicurezza sono le due liste che l'operaio spunta, nell'ordine in cui le scrivi.`},
+team:{t:`Squadra e impostazioni`,i:`Operai, orari, giorni di lavoro e avvio del sistema.`,s:[`Aggiungi gli <b>operai</b> con nome e PIN, poi collega Telegram a ciascuno.`,`Se i macchinari sono divisi in <b>reparti</b> (frese, taglio, satinatura...), crea i reparti e assegna operai e macchine. Premi il ? e scegli la guida Reparti.`,`Imposta l'ora del <b>promemoria</b> e l'orario consigliato per iniziare.`,`In <b>Giorni di lavoro</b> indica se lavorate il sabato e inserisci le chiusure (ferie, santo patrono).`,`Quando è tutto pronto premi <b>Avvia sistema</b>.`],tip:`Per togliere un operaio dai turni usa <b>Disattiva</b>: lo storico resta. <b>Elimina</b> cancella tutto.`},
+mac:{t:`Macchine`,i:`L'elenco dei macchinari e delle loro liste di controllo.`,s:[`Premi il nome di una macchina per aprirla: resta aperta finché non la chiudi tu.`,`Cambia nome, codice, <b>reparto</b>, foto e <b>frequenza</b> (ogni quanti giorni va fatta).`,`Per aggiungere una mansione scrivila nella casella e premi <b>Invio</b>. Per correggerla, cambia il testo direttamente.`],tip:`Mansioni e controlli di sicurezza sono le due liste che l'operaio spunta, nell'ordine in cui le scrivi.`},
+rep:{t:`Reparti`,i:`Dividi operai e macchine in gruppi, così ogni macchina va agli operai giusti.`,s:[`In <b>Squadra</b> crea i reparti, per esempio Frese, Taglio e Satinatura.`,`Assegna ogni operaio al suo reparto con la scelta sotto il suo nome.`,`In <b>Macchine</b> assegna ogni macchina al suo reparto.`,`Da quel momento una macchina di un reparto va solo agli operai di quel reparto, a rotazione equa tra loro.`],tip:`Un campo vuoto significa "tutti": un operaio senza reparto è un jolly e può prendere qualsiasi macchina; una macchina senza reparto può andare a chiunque. Se un reparto non ha operai attivi compare l'avviso ⚠️.`},
 log:{t:`Storico`,i:`Le ultime 50 manutenzioni eseguite.`,s:[`Ogni riga mostra macchina, operaio, data e ora.`,`Se c'è stato un problema vedi il tipo e le note scritte dall'operaio.`],tip:`Per vedere un giorno preciso usa il Calendario.`}};
 const aiutoKey=()=>!me?'login':me.role==='admin'?tab:(run?'op_run':'op_lista');
 function aiutoStato(){
@@ -488,7 +491,7 @@ function guida(k){
   k=k||aiutoKey();const g=GUIDE[k];if(!g)return;
   try{localStorage.setItem('guida_'+k,'1')}catch(e){}
   aiutoStato();
-  const lista=me&&me.role==='admin'?['dash','cal','cmp','turni','team','mac','log']:me?['op_lista','op_run']:['login'];
+  const lista=me&&me.role==='admin'?['dash','cal','cmp','turni','team','rep','mac','log']:me?['op_lista','op_run']:['login'];
   modal(`<h3>${g.t}</h3><p class="muted">${g.i}</p>`+
    (g.demo?`<div class="demo"><div class="r"><span class="b"></span>Prima mansione</div><div class="r"><span class="b"></span>Seconda mansione</div><div class="r"><span class="b"></span>Terza mansione</div></div><p class="muted" style="margin:4px 0 0">Le mansioni si sbloccano una alla volta.</p>`:'')+
    (g.video?`<video controls playsinline preload="none" style="width:100%;border-radius:10px;margin-top:10px" src="${esc(g.video)}"></video>`:'')+
@@ -520,6 +523,23 @@ async function startCard(){
    v.map(([ok,tx,go])=>`<div class="li"><span>${ok?'✅':'⬜'} ${tx}</span>${ok?'':`<button class="ghost" ${bt} onclick="tab='${go}';render()">Vai</button>`}</div>`).join('')+
    (tutti?`<p class="muted" style="margin:10px 0 0">🎉 Tutto pronto: il sistema è configurato.</p>`:'')+`</div>`;
 }
+
+/* ---------- v10: reparti ---------- */
+let RP=[];
+const idonei=(W,m)=>W.filter(o=>!m.group_id||!o.group_id||o.group_id===m.group_id);
+const rn=id=>(RP.find(r=>r.id===id)||{name:'\uffff'}).name;
+const repName=id=>{const r=RP.find(x=>x.id===id);return r?' · '+esc(r.name):''};
+const avviso=(m,OA)=>m.group_id&&!OA.some(o=>!o.group_id||o.group_id===m.group_id)?' · ⚠️ nessun operaio in questo reparto':'';
+const repSel=(id,val,vuoto,oc,hint)=>`<label class="f">Reparto</label>${hint?`<p class="hint">${hint}</p>`:''}<select ${id?`id="${id}"`:''} ${oc?`onchange="${oc}"`:''}><option value="">${vuoto}</option>${RP.map(r=>`<option value="${r.id}" ${r.id===val?'selected':''}>${esc(r.name)}</option>`).join('')}</select>`;
+const repartiCard=(R,W,Mc)=>`<div class="card"><h3>Reparti</h3><p class="hint">Un reparto raggruppa operai e macchine (per esempio Frese, Taglio, Satinatura). Una macchina di un reparto va solo agli operai di quel reparto. Vuoto = tutti.</p>`+
+  (R.length?R.map(r=>`<div class="li"><div style="flex:1"><input value="${esc(r.name)}" onchange="renRep('${r.id}',this.value)"><div class="hint">${W.filter(o=>o.group_id===r.id&&o.active).length} operai attivi · ${Mc.filter(m=>m.group_id===r.id).length} macchine</div></div><button class="x" onclick="askDelRep('${r.id}')">Elimina</button></div>`).join(''):`<p class="muted">Nessun reparto: tutti gli operai fanno tutte le macchine.</p>`)+
+  `<div class="row g"><input id="nrep" placeholder="Nome del reparto, poi Invio" style="flex:3" onkeydown="if(event.key==='Enter')addRep()"><button onclick="addRep()">Aggiungi</button></div><button class="ghost" style="width:100%;margin-top:10px;color:var(--steel)" onclick="guida('rep')">Come funzionano i reparti</button></div>`;
+async function addRep(){const n=$('#nrep').value.trim();if(!n)return toast('Scrivi il nome del reparto');if(!fail(await sb.from('reparti').insert({name:n}))){toast('Reparto creato');render()}}
+async function renRep(id,v){v=v.trim();if(!v){toast('Il nome non può essere vuoto');return render()}if(!fail(await sb.from('reparti').update({name:v}).eq('id',id)))toast('Salvato')}
+function askDelRep(id){modal(`<h3>Eliminare il reparto?</h3><p class="muted">Operai e macchine di questo reparto non vengono cancellati: restano senza reparto e valgono per tutti.</p><button class="warn" onclick="doDelRep('${id}')">Elimina il reparto</button><button class="ghost" style="color:var(--steel)" onclick="modal()">Indietro</button>`)}
+async function doDelRep(id){modal();if(!fail(await sb.from('reparti').delete().eq('id',id))){toast('Reparto eliminato');render()}}
+async function setRepOp(id,v){if(!fail(await sb.from('operators').update({group_id:v||null}).eq('id',id))){toast('Reparto assegnato');render()}}
+async function setRepMac(id,v){if(!fail(await sb.from('machinery').update({group_id:v||null}).eq('id',id))){toast('Reparto assegnato');vMac()}}
 
 render();
 </script>
