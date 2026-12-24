@@ -117,7 +117,7 @@ async function login(){
   me=data;sessionStorage.setItem('me',JSON.stringify(me));tab='dash';render();
 }
 function logout(){me=null;run=null;sessionStorage.clear();render()}
-const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v8</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
+const hdr=()=>`<header><div class="brand">MANUTENTION <small style="font-size:12px;opacity:.6">v9</small></div><span>${esc(me.name)}<button class="ghost" onclick="logout()">Esci</button></span></header>`;
 
 function render(){
   aiutoStato();
@@ -470,7 +470,7 @@ const GUIDE={
 login:{t:`Accesso`,i:`Entri con il tuo codice personale.`,s:[`Scrivi il tuo <b>PIN</b> (4 cifre) e premi <b>Entra</b>.`,`Per vedere chi fa la manutenzione oggi senza entrare, premi <b>Chi tocca oggi?</b>.`],tip:`Il PIN te lo dà l'amministratore. È personale: non dirlo ai colleghi.`},
 op_lista:{t:`Le mie manutenzioni`,i:`Qui vedi le macchine che tocca a te sistemare oggi.`,s:[`Ogni riquadro è una macchina. Premi <b>Inizia</b> per aprire la lista delle cose da fare.`,`Se oggi non puoi (assente, permesso, lavoro urgente), premi <b>Salta</b> e scegli il motivo: l'incarico passa al collega.`,`Se non vedi nulla, oggi non hai manutenzioni.`],tip:`Dopo l'orario del promemoria compare un riquadro giallo con l'orario consigliato per iniziare.`},
 op_run:{t:`Fare la manutenzione`,i:`Segui la lista dall'alto verso il basso.`,demo:1,s:[`Spunta le <b>mansioni</b> una alla volta: la successiva si sblocca solo dopo la precedente.`,`Poi spunta i controlli di <b>messa in sicurezza</b>.`,`Scegli l'<b>esito</b>: <b>Tutto a posto</b> oppure il tipo di problema.`,`Se serve scrivi una nota e premi <b>Invia e chiudi</b>.`],tip:`Il pulsante Invia si accende solo a lista completata. Se segnali un problema, l'amministratore riceve subito un messaggio.`},
-dash:{t:`Panoramica`,i:`Il quadro della giornata in un colpo d'occhio.`,s:[`In alto i numeri: macchinari, operai, manutenzioni e anomalie di oggi.`,`In <b>Novità</b> trovi le manutenzioni completate (verde) e le segnalazioni (rosso). Premi <b>Segna come letta</b> quando le hai viste.`,`Una macchina con un problema risulta <b>bloccata</b>: quando è sistemata premi <b>Segna operativa</b>.`],tip:`Il numero accanto a Panoramica indica le novità ancora da leggere.`},
+dash:{t:`Panoramica`,i:`Il quadro della giornata in un colpo d'occhio.`,s:[`In alto i numeri: macchinari, operai, manutenzioni e anomalie di oggi.`,`In <b>Novità</b> trovi le manutenzioni completate (verde) e le segnalazioni (rosso). Premi <b>Segna come letta</b> quando le hai viste.`,`Una macchina con un problema risulta <b>bloccata</b>: quando è sistemata premi <b>Segna operativa</b>.`],tip:`Il numero accanto a Panoramica indica le novità ancora da leggere. Il riquadro Per iniziare si nasconde con Nascondi e si riapre quando vuoi con Mostra.`},
 cal:{t:`Calendario`,i:`Tutte le manutenzioni eseguite, giorno per giorno.`,s:[`Usa le frecce per cambiare mese.`,`Il numero in verde indica le manutenzioni fatte quel giorno; in rosso c'è almeno un problema.`,`Tocca un giorno per vedere chi ha fatto cosa.`],tip:`Serve come prova di quanto è stato fatto, per esempio in caso di controlli.`},
 cmp:{t:`Confronto`,i:`Le macchine a fianco, per vedere subito quali sono indietro.`,s:[`Ogni riga è una macchina, con stato e frequenza.`,`<b>Ultima</b> mostra quando e da chi è stata fatta; <b>Prossima</b> quando scade.`],tip:`Una macchina mai fatta risulta da fare subito.`},
 turni:{t:`Turni`,i:`Chi deve fare quale macchina in una certa data.`,s:[`I turni si creano da soli ogni giorno di lavoro. Non devi sceglierli tu.`,`Con <b>Genera turni</b> li crei a mano per la data scelta.`,`<b>Elimina</b> su un turno da fare lo annulla per oggi: la macchina tornerà nei giorni seguenti.`],tip:`La rotazione è equa: tocca prima a chi ha fatto quella macchina da più tempo.`},
@@ -505,14 +505,20 @@ function leggi(k){
   const txt=[g.t+'.',g.i,...g.s.map((x,i)=>'Passo '+(i+1)+'. '+x.replace(/<[^>]+>/g,'')),'Suggerimento. '+g.tip].join(' ');
   const u=new SpeechSynthesisUtterance(txt);u.lang='it-IT';u.rate=.95;s.speak(u);
 }
+function startToggle(mostra){
+  try{if(mostra){localStorage.setItem('start_mostra','1');localStorage.removeItem('start_nascondi')}else{localStorage.setItem('start_nascondi','1');localStorage.removeItem('start_mostra')}}catch(e){}
+  render();
+}
 async function startCard(){
-  try{if(localStorage.getItem('start_nascondi'))return ''}catch(e){}
+  let nasc=false,forza=false;try{nasc=!!localStorage.getItem('start_nascondi');forza=!!localStorage.getItem('start_mostra')}catch(e){}
   const [m,o,C]=await Promise.all([sb.from('machinery').select('id'),sb.from('operators').select('id,telegram_chat_id').eq('role','operaio').eq('active',true),cfg()]);
   const oo=o.data||[],v=[[(m.data||[]).length>0,'Aggiungi i macchinari','mac'],[oo.length>0,'Aggiungi gli operai','team'],[oo.some(x=>x.telegram_chat_id),'Collega Telegram agli operai','team'],[C.on,'Avvia il sistema','team']];
-  if(v.every(x=>x[0]))return '';
-  const bt=`style="min-height:32px;padding:2px 12px"`;
-  return `<div class="card" style="border-left:6px solid var(--yel)"><div class="row"><h3>Per iniziare</h3><button class="ghost" ${bt.replace('"min','"color:var(--steel);min')} onclick="try{localStorage.setItem('start_nascondi','1')}catch(e){};render()">Nascondi</button></div>`+
-   v.map(([ok,tx,go])=>`<div class="li"><span>${ok?'✅':'⬜'} ${tx}</span>${ok?'':`<button class="ghost" ${bt.replace('"min','"color:var(--steel);min')} onclick="tab='${go}';render()">Vai</button>`}</div>`).join('')+`</div>`;
+  const fatti=v.filter(x=>x[0]).length,tutti=fatti===v.length;
+  const bt=`style="color:var(--steel);min-height:32px;padding:2px 12px"`;
+  if(!(forza||(!tutti&&!nasc)))return `<div class="card row"><span>📋 <b>Per iniziare</b> · ${fatti} di ${v.length} passi fatti</span><button class="ghost" ${bt} onclick="startToggle(1)">Mostra</button></div>`;
+  return `<div class="card" style="border-left:6px solid var(--yel)"><div class="row"><h3>Per iniziare · ${fatti} di ${v.length}</h3><button class="ghost" ${bt} onclick="startToggle(0)">Nascondi</button></div>`+
+   v.map(([ok,tx,go])=>`<div class="li"><span>${ok?'✅':'⬜'} ${tx}</span>${ok?'':`<button class="ghost" ${bt} onclick="tab='${go}';render()">Vai</button>`}</div>`).join('')+
+   (tutti?`<p class="muted" style="margin:10px 0 0">🎉 Tutto pronto: il sistema è configurato.</p>`:'')+`</div>`;
 }
 
 render();
